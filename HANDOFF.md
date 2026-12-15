@@ -3,7 +3,7 @@
 _Last updated 2026-12-14 by Claude: version 1.2 is committed, pushed and tagged `v1.2` on Vinnie's go-ahead
 ("commit push and ship everything", typed in the project chat 2026-12-14). 1.2 is two changes: the drop-down's swap
 line no longer runs over its chart, and the heat / low-disk menu bar icon says what it is ("DISK LOW", "DISK FULL",
-"MAC HOT"). What the install measured is in "The install of 1.2" below, once it has run._
+"MAC HOT"). It is installed and running; what the install measured is in "The install of 1.2" below._
 
 ## What it is
 A menu bar app for Vinnie's Mac that shows what Activity Monitor shows with every stat up front: three dials in the menu
@@ -14,13 +14,26 @@ every change before today.
 
 ## Where things stand
 - Repo: PRIVATE github.com/vinnieg73/vitals, branch `main` only, pushed. Tags `v1.0` (3b3e107), `v1.1` (eae5163)
-  and `v1.2` (the commit "Version 1.2: ...").
-- Version 1.2 (build 102) is the 13 files of that commit. Everything Vinnie has asked for is in it.
-- Installed: see "The install of 1.2" below. Opens at login by itself.
+  and `v1.2` (b8028e6).
+- Version 1.2 (build 102) is the 13 files of that commit. Everything Vinnie has asked for is in it. Nothing is half done.
+- Installed: /Applications/Vitals.app, version 1.2, build 102, built from the commit tagged `v1.2`. Opens at login
+  by itself.
 - Checks on this tree (2026-12-14, cache build, version 1.2): clean build 0 warnings, `--selftest` 180 pass, page
   tests 110 pass, window / popover / help / menubar rendered light and dark with no page errors, an unknown option
   (`--scan`) exits 2, `--dump --bench` 28.1 ms CPU per tick (1.41% of one core; 33 to 38 ms on 2026-11-10).
   (At the v1.1 tag: 176 selftest, 92 page tests.)
+
+## The install of 1.2 (2026-12-14)
+- `scripts/build.sh --install` ended with "Installed to /Applications/Vitals.app (one copy running)" on the first
+  try. One Vitals process, from /Applications; its Info.plist says 1.2 and 102.
+- CPU of the installed copy over 60 s (`top -l 7 -s 10`), dark menu bar: 0.8 to 1.0% of one core (0.60 s of CPU
+  time in the 60 s), 24 MB. No redraw loop (that was about 95%). What the icon showed then: the three dials with
+  an amber RAM dial (memory and swap strained), which redraws when a needle moves. 1.1 measured 0.5 to 0.9% on
+  2026-11-10 while it showed the still amber drive.
+- **The new takeover picture has still not been on the real menu bar.** The disk had 19.4% free at the install
+  (96.2 GB of 494 GB), so the dials showed, not "DISK LOW". Its CPU on the real bar, in light and in dark, is
+  still to measure the next time the disk drops under 10% free or the Mac runs hot. A light menu bar was not
+  measured either (his appearance was not switched to test it).
 
 ## 2026-12-14 version 1.2, part 1: the drop-down's swap line fits (shipped)
 Vinnie's screenshot of the installed 1.1 drop-down: "Swap 11.19 / 12.00 GB" ran over the end of the Memory chart.
