@@ -473,6 +473,116 @@ function gapSnapshot(base, real, gap) {
     }
     check("sample feed: calm, ?disk=warn and ?disk=crit show the three disk states",
       JSON.stringify(shown) === JSON.stringify({ "": ["94.3 GB free", "", "ok"], "&disk=warn": ["39.6 GB free", "w", "warn"], "&disk=crit": ["9.9 GB free", "c", "crit"] }), JSON.stringify(shown));
+
+    /* ---------- popover: no line of a row's right-hand column reaches its chart, however big the numbers ---------- */
+    // A row is a chart and a 128 px column of right-aligned lines, so a line that is too long sticks out to the
+    // left, over the end of the chart (Vinnie's screenshot of 1.1, 2026-12-14: "Swap 11.19 / 12.00 GB"). Every line
+    // has to start 4 px or more after the chart's right edge, end inside the column's padding and sit inside its
+    // row. Measured on the text itself. A new line or number format needs its widest value added to `fills` below.
+    const columnLook = () => page.evaluate(() => {
+      const bad = [], lines = {}, r = document.createRange();
+      document.querySelectorAll(".pch").forEach((row) => {
+        const name = row.querySelector(".lab").textContent, plot = row.querySelector(".plot").getBoundingClientRect();
+        const pr = row.querySelector(".pr"), box = row.getBoundingClientRect();
+        const right = pr.getBoundingClientRect().right - parseFloat(getComputedStyle(pr).paddingRight);
+        lines[name] = Array.from(pr.children).map((el) => {
+          r.selectNodeContents(el);
+          // left and right from the text; top and bottom from the line's own box (a font's box is taller than its line)
+          const q = r.getBoundingClientRect(), line = el.getBoundingClientRect(), gap = q.left - plot.right, say = name + " '" + el.textContent + "'";
+          if (gap < 4) bad.push(say + " starts " + gap.toFixed(1) + " px after its chart (needs 4; the line is " + q.width.toFixed(1) + " px)");
+          if (q.right > right + 0.5 || line.top < box.top || line.bottom > box.bottom || el.scrollWidth > el.clientWidth) bad.push(say + " is cut off");
+          return el.textContent;
+        });
+      });
+      // six rows, each with a line or more: a page that drew nothing must not pass
+      if (Object.keys(lines).length !== 6 || Object.keys(lines).some((k) => !lines[k].length)) bad.push("expected six rows with lines, found " + JSON.stringify(lines));
+      return { bad, lines, rows: Array.from(document.querySelectorAll(".pch")).map((x) => x.getBoundingClientRect().height),
+        scope: document.getElementById("pscope").getBoundingClientRect().height, page: document.body.getBoundingClientRect().height };
+    });
+    const fill = (f) => { const s = JSON.parse(JSON.stringify(base)); f(s); return s; };
+    const swapOf = (used, total) => fill((s) => { s.memory.swapUsedBytes = used * G; s.memory.swapTotalBytes = total * G; });
+    // the widest each line can print; `want` is what has to show (so a feed that stops printing its widest value is caught)
+    const fills = [
+      { name: "RAM 127.9 / 128 GB, CPU at 100, GPU memory 99.9 GB and 40 cores, 999.9 MB/s everywhere, 999.9 GB free, 140 W into the battery",
+        feed: fill((s) => {
+          Object.assign(s.memory, { totalBytes: 128 * G, usedBytes: 127.9 * G });
+          Object.assign(s.cpu, { totalPct: 100, userPct: 100, systemPct: 100 });
+          s.gpu = { pct: 100, memBytes: 99.9 * G }; s.host.gpuCores = 40;
+          Object.assign(s.disk, { readBps: 999.9e6, writeBps: 999.9e6, freeBytes: 999.9e9 });
+          Object.assign(s.network, { inBps: 999.9e6, outBps: 999.9e6 });
+          Object.assign(s.energy, { watts: 140, fanRPM: 13517, pluggedIn: true, batteryW: 140, fullyCharged: false });
+        }),
+        want: { Memory: ["100% used", "RAM 127.9 / 128 GB"], CPU: ["100%", "User 100 · Sys 100"], GPU: ["100%", "Memory 99.9 GB", "40 cores"],
+          Disk: ["▲999.9MB/s read", "▼999.9MB/s write", "999.9 GB free"], Network: ["▲999.9MB/s in", "▼999.9MB/s out"],
+          Energy: ["140.0 W for Mac", "Fan 13,517 rpm", "To battery 140 W"] } },
+      { name: "CPU just under 100, GPU memory 127.9 GB, 1.0 GB/s everywhere, 1.82 TB free, not charging",
+        feed: fill((s) => {
+          Object.assign(s.cpu, { totalPct: 100, userPct: 99.94, systemPct: 99.94 });
+          s.gpu = { pct: 100, memBytes: 127.9 * G }; s.host.gpuCores = 40;
+          Object.assign(s.disk, { readBps: 999.96e6, writeBps: 999.96e6, freeBytes: 1.82e12 });
+          Object.assign(s.network, { inBps: 999.96e6, outBps: 999.96e6 });
+          Object.assign(s.energy, { watts: 140, fanRPM: 13517, pluggedIn: true, batteryW: 0, fullyCharged: false });
+        }),
+        want: { CPU: ["100%", "User 99.9 · Sys 99.9"], GPU: ["100%", "Memory 127.9 GB", "40 cores"], Disk: ["▲1.0GB/s read", "▼1.0GB/s write", "1.82 TB free"],
+          Network: ["▲1.0GB/s in", "▼1.0GB/s out"], Energy: ["140.0 W for Mac", "Fan 13,517 rpm", "Not charging"] } },
+      { name: "one core's worth of user time at 100, battery full",
+        feed: fill((s) => {
+          Object.assign(s.cpu, { totalPct: 100, userPct: 99.96, systemPct: 0.04 });
+          Object.assign(s.energy, { watts: 140, fanRPM: 13517, pluggedIn: true, batteryW: 0, fullyCharged: true });
+        }),
+        want: { CPU: ["100%", "User 100 · Sys 0"], Energy: ["140.0 W for Mac", "Fan 13,517 rpm", "Battery full"] } },
+      { name: "a Mac with no battery: the energy score",
+        feed: fill((s) => {
+          Object.assign(s.energy, { batteryPct: null, batteryW: null, adapterWatts: null, pluggedIn: false, watts: null, impact: 1234.5, fanRPM: 13517 });
+          s.live.powerW = s.live.powerW.map(() => null); s.live.energyImpact = s.live.energyImpact.map(() => 1234.5);
+        }),
+        want: { Energy: ["1234.5 score", "Fan 13,517 rpm"] } },
+    ];
+    // swap, as fed (used, total in GB) and as it has to read: two decimals while the pair is under 10 GB, one from
+    // 10 GB, none from 100 GB, the same for both numbers, picked from the bigger one
+    const swaps = [[6.47, 8, "Swap 6.47 / 8.00 GB"], [9.99, 9.99, "Swap 9.99 / 9.99 GB"], [11.19, 12, "Swap 11.2 / 12.0 GB"], [3.21, 12, "Swap 3.2 / 12.0 GB"],
+      [99.9, 99.9, "Swap 99.9 / 99.9 GB"], [116.47, 117, "Swap 116 / 117 GB"], [0, 0, "Swap 0.00 / 0.00 GB"],
+      // a number that would round up to one more digit already counts as the next size
+      [9.996, 9.996, "Swap 10.0 / 10.0 GB"], [99.96, 99.96, "Swap 100 / 100 GB"], [999.4, 1000, "Swap 999 / 1000 GB"]];
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 356, height: 900 });
+      await page.goto(url("popover.html"));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      const at = "popover " + scheme + ": ", seen = [];
+      const plain = await columnLook();
+      seen.push(plain);
+      check(at + "no line of a row's column is within 4 px of its chart or cut off (sample feed)", plain.bad.length === 0, plain.bad.join("; "));
+      // the swap line from the screenshot, and every size swap can be
+      const swapBad = [], swapText = [];
+      for (const [used, total] of swaps) {
+        await page.evaluate((s) => window.Vitals.update(s), swapOf(used, total));
+        const got = await columnLook();
+        seen.push(got);
+        got.bad.forEach((t) => swapBad.push(t));
+        swapText.push(got.lines.Memory[2]);
+      }
+      check(at + "the swap line never reaches the chart (9.99 / 9.99, 11.19 / 12.00, 99.9 / 99.9, 116.47 / 117 GB and the sizes between)", swapBad.length === 0, swapBad.join("; "));
+      check(at + "swap reads as a pair: two decimals under 10 GB, one from 10 GB, none from 100 GB",
+        swapText.join(" | ") === swaps.map((x) => x[2]).join(" | "), swapText.join(" | "));
+      for (const f of fills) {
+        await page.evaluate((s) => window.Vitals.update(s), f.feed);
+        const got = await columnLook();
+        seen.push(got);
+        const missing = [];
+        Object.keys(f.want).forEach((row) => f.want[row].forEach((t) => { if (got.lines[row].indexOf(t) < 0) missing.push(row + " should say '" + t + "', says '" + got.lines[row].join("', '") + "'"); }));
+        check(at + "widest values fit: " + f.name, got.bad.length === 0 && missing.length === 0, got.bad.concat(missing).join("; "));
+      }
+      check(at + "every row is still 52 px and the drop-down the same length, whatever the numbers",
+        seen.every((x) => x.rows.length === 6 && x.rows.every((h) => h === 52) && x.scope === 6 * 52 && x.page === plain.page) && plain.page > 400,
+        JSON.stringify(seen.map((x) => [x.rows.join(","), x.scope, x.page])));
+      // the check itself can fail: a line too long for the column is reported
+      await page.evaluate(() => { document.querySelector("#r-gpu span").textContent = "Memory 127.9 GB of 128"; });
+      const planted = await columnLook();
+      check(at + "the column check reports a line that reaches the chart when there is one",
+        planted.bad.length === 1 && /^GPU 'Memory 127\.9 GB of 128' starts /.test(planted.bad[0]), planted.bad.join("; "));
+    }
+    await page.emulateMedia({ colorScheme: null });
     await page.setViewportSize({ width: 1280, height: 880 });
 
     /* ---------- every page still loads cleanly with the sample feed ---------- */

@@ -2,7 +2,8 @@ import AppKit
 
 /// `Vitals --render menubar <out.png> [light|dark]`: the states Help pictures (`StatusIcon.helpStates`), each on a
 /// real status bar button hosted off screen at the item's fixed width, on a menu-bar-coloured strip with
-/// a caption under it. Drawn at 3x.
+/// a caption under it. Drawn at 3x. (The heat / disk states carry their own words, "MAC HOT", "DISK LOW",
+/// "DISK FULL"; the caption says which state made them.)
 @MainActor
 enum MenuBarPreview {
     static func render(to path: String, dark: Bool) -> Bool {

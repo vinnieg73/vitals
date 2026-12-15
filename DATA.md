@@ -27,6 +27,11 @@ The feed never rounds for display; the pages do. The window shortens a number th
 of cutting it off: sizes read in TB from 1,000 GB; the four totals for today drop the decimal from 100 GB; swap has
 two decimals, one from 100 GB; a load average has one decimal, none from 100; in the process table a speed drops
 its decimal from 100 MB/s and CPU % / energy from 1,000. A speed of 999.95 MB/s or more reads in GB/s.
+The drop-down has 114 px for a line beside a chart (its 128 px column, less 10 px padding and 4 px clear of the
+chart), so there a pair of numbers gives up decimals as it grows, the same for both, picked from the bigger one
+(`pairDecimals` in popover.html): swap has two decimals while the pair is under 10 GB ("Swap 6.47 / 8.00 GB"),
+one from 10 GB ("Swap 11.2 / 12.0 GB"), none from 100 GB ("Swap 116 / 117 GB"); "User 22.4 · Sys 11.1" reads
+"User 100 · Sys 0" when either is at 100. A value that would round up to one more digit counts as the next size.
 Any field may be `null` when unknown; the page shows "–".
 
 ```js
@@ -47,7 +52,8 @@ Any field may be `null` when unknown; the page shows "–".
 
   strain: {                             // what is strained (amber) or critical (red): decided once per sample by
     memory, swap, cpu, gpu, heat, disk  // StatusIcon.Judge, each "ok" | "warn" | "crit". The menu bar item draws every
-  },                                    // area from it; the pages draw memory and swap (the swap number's color), and
+  },                                    // area from it (heat or disk not ok: a thermometer with "MAC HOT" or a drive
+                                        // with "DISK LOW" / "DISK FULL" in place of the dials); the pages draw memory and swap (the swap number's color), and
                                         // the popover's "N GB free" (disk.freeBytes) takes disk's color. The
                                         // pages never work it out themselves, so they can't disagree with the icon.
                                         // Lines (in / out, so nothing flickers): memory warn at level warn, pressure

@@ -227,36 +227,53 @@ enum SelfTest {
         check("dials: a color change redraws", !a.looksLike(StatusIcon.State(cpu: 40, gpu: 10, ram: 70, levels: [.memory: .warn])))
     }
 
-    /// Heat and low disk space: the symbol itself is amber or red (no dot beside it), and the item is one width
-    /// whatever it shows.
+    /// Heat and low disk space: the symbol and its two words are amber or red (no dot beside them), and the item is
+    /// one width whatever it shows.
     private static func icon() {
-        // Every solid pixel of the drawn image, as (red, green, blue) 0-255.
+        // Every solid pixel of the drawn image, as (red, green, blue) 0-255, and the box they fill, in points.
+        var inkBox = NSRect.zero
         func solid(_ img: NSImage) -> [(Int, Int, Int)] {
             let w = Int(img.size.width) * 3, h = Int(img.size.height) * 3
             guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4,
                                              hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  case _ = { rep.size = img.size }(),   // in points, before the context is made from it: the picture fills the bitmap
                   let context = NSGraphicsContext(bitmapImageRep: rep) else { return [] }
-            rep.size = img.size
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = context
             img.draw(in: NSRect(origin: .zero, size: img.size))
             NSGraphicsContext.restoreGraphicsState()
             var out: [(Int, Int, Int)] = []
+            var x0 = w, x1 = -1, y0 = h, y1 = -1
             for y in 0..<h { for x in 0..<w {
                 guard let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.6 else { continue }
                 out.append((Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255)))
+                x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
             } }
+            inkBox = out.isEmpty ? .zero : NSRect(x: CGFloat(x0) / 3, y: CGFloat(y0) / 3, width: CGFloat(x1 - x0 + 1) / 3, height: CGFloat(y1 - y0 + 1) / 3)
             return out
         }
         func isAmber(_ p: (Int, Int, Int)) -> Bool { p.0 > 190 && (110...200).contains(p.1) && p.2 < 90 }
         func isRed(_ p: (Int, Int, Int)) -> Bool { p.0 > 170 && p.1 < 100 && p.2 < 100 }
+        // The symbol alone, before the words were added, filled under 200 solid pixels of this 3x picture.
+        var boxes: [String] = [], fits = true
         for area in [StatusIcon.Area.heat, .disk] {
-            let warn = solid(StatusIcon.symbol(area, critical: false)), crit = solid(StatusIcon.symbol(area, critical: true))
-            check("icon: strained \(area.name) is an amber symbol, nothing else", warn.count > 30 && warn.allSatisfy(isAmber),
+            let warn = solid(StatusIcon.symbol(area, critical: false)), warnBox = inkBox
+            let crit = solid(StatusIcon.symbol(area, critical: true)), critBox = inkBox
+            check("icon: strained \(area.name) is an amber symbol and two amber words, nothing else", warn.count > 300 && warn.allSatisfy(isAmber),
                   "\(warn.count) solid pixels, \(warn.filter { !isAmber($0) }.count) not amber")
-            check("icon: critical \(area.name) is a red symbol, nothing else", crit.count > 30 && crit.allSatisfy(isRed),
+            check("icon: critical \(area.name) is a red symbol and two red words, nothing else", crit.count > 300 && crit.allSatisfy(isRed),
                   "\(crit.count) solid pixels, \(crit.filter { !isRed($0) }.count) not red")
+            // 2 pt or more clear at both ends and top and bottom, and the group in the middle of the 58 pt. 28 pt wide
+            // or more: the two words alone are under 20 pt, so a picture whose symbol didn't draw fails here.
+            for box in [warnBox, critBox] {
+                boxes.append(String(format: "%.1f-%.1f x %.1f-%.1f", box.minX, box.maxX, box.minY, box.maxY))
+                if box.minX < 2 || box.maxX > 56 || box.minY < 2 || box.maxY > 20 || abs(box.midX - 29) > 1 || box.width < 28 { fits = false }
+            }
         }
+        check("icon: the heat / disk symbol and its words sit in the middle of the picture, 2 pt or more clear all round", fits, "\(boxes)")
+        let words = [StatusIcon.words(.disk, critical: false), StatusIcon.words(.disk, critical: true),
+                     StatusIcon.words(.heat, critical: false), StatusIcon.words(.heat, critical: true)].map { "\($0.top) \($0.bottom)" }
+        check("icon: the words are DISK LOW, DISK FULL when critical, MAC HOT", words == ["DISK LOW", "DISK FULL", "MAC HOT", "MAC HOT"], "\(words)")
         // The same button the menu bar uses, off screen: no state is wider than the dials, and none has text.
         let button = NSStatusBarButton(frame: NSRect(x: 0, y: 0, width: 100, height: 24))
         let widths = StatusIcon.allStates.map { state -> CGFloat in
@@ -264,10 +281,21 @@ enum SelfTest {
             return button.fittingSize.width
         }
         let titles = StatusIcon.allStates.map { state -> String in StatusIcon.apply(state, to: button); return button.title }
-        let fixed = StatusIcon.fixedLength(for: button), dials = StatusIcon.dials(StatusIcon.allStates[0], appearance: button.effectiveAppearance)
-        check("icon: one width whatever it shows (the dials', a 58 pt picture)", dials.size.width == 58 && widths[0] == fixed
-              && widths.allSatisfy { $0 <= fixed }, "fixed \(fixed), widths \(widths)")
-        check("icon: never any text", titles.allSatisfy { $0.isEmpty }, "\(titles)")
+        let sizes = StatusIcon.allStates.map { state -> NSSize in StatusIcon.apply(state, to: button); return button.image?.size ?? .zero }
+        let tips = StatusIcon.allStates.map { state -> String in
+            StatusIcon.apply(state, to: button)
+            return button.toolTip == button.accessibilityLabel() ? button.toolTip ?? "" : ""
+        }
+        let fixed = StatusIcon.fixedLength(for: button)
+        check("icon: every state's picture is 58 x 22 pt, the dials and the heat / disk takeover alike",
+              sizes.allSatisfy { $0 == NSSize(width: 58, height: 22) } && StatusIcon.size == NSSize(width: 58, height: 22), "\(sizes)")
+        // The dials are the first state and are drawn as before, so "the same as the dials" is "unchanged": 64 pt
+        // in v1.1 and since (the 58 pt picture plus the button's own 3 pt each side), and nothing shuffles in the menu bar.
+        check("icon: one width whatever it shows, the dials' (every state measures \(fixed) pt)",
+              widths.allSatisfy { $0 == widths[0] } && ceil(widths[0]) == fixed, "fixed \(fixed), widths \(widths)")
+        check("icon: the button has no title (the takeover's words are part of its picture)", titles.allSatisfy { $0.isEmpty }, "\(titles)")
+        check("icon: every state has a tooltip, also read out as its accessibility label; heat and disk are named in it",
+              tips.allSatisfy { $0.hasPrefix("Vitals: CPU ") } && tips[8].hasSuffix("heat strained") && tips[11].hasSuffix("disk space critical"), "\(tips)")
     }
 
     /// Quit only ever reaches the process the sheet asked about; Open at Login shows "needs approval";

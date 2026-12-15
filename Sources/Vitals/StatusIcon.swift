@@ -1,13 +1,17 @@
 import AppKit
 
-/// The menu bar item's look, from the snapshot. Icon only, never any text, at one fixed width
-/// (`fixedLength`), so the menu bar never re-lays out and other icons don't slide in and out from
-/// behind the notch.
+/// The menu bar item's look, from the snapshot. A picture only: never a number or any other text that changes,
+/// and always one fixed width (`fixedLength`; every state is the same 58 x 22 pt picture), so the menu bar never
+/// re-lays out and other icons don't slide in and out from behind the notch.
 ///   normally: three dials, CPU / GPU / RAM, each with its name under it (needles at CPU %, GPU % and
 ///             memory used %). All calm: a template image that follows the menu bar's color. A strained
 ///             dial and its name turn amber, red when critical; several can be colored at once.
 ///   heat or disk strained (no dial for them): that area's symbol instead of the dials, itself amber, or red
-///             when critical, the way a strained dial is. No dot or badge (Vinnie, 2026-10-28).
+///             when critical, the way a strained dial is. No dot or badge (Vinnie, 2026-10-28). Beside the symbol,
+///             two short fixed words say what it is: "DISK LOW", "DISK FULL" when critical, "MAC HOT". They are
+///             part of the picture, in its color; they never change while the state lasts. (Vinnie's pick,
+///             2026-12-14: twice he had to ask what the bare amber drive meant, the second time taking it for a
+///             "RAM logo". The dials still give way, so freeing space is what brings them back.)
 enum StatusIcon {
     enum Area: Int, CaseIterable {
         case memory, heat, disk, cpu, gpu // no battery: the system's own battery icon covers it
@@ -242,11 +246,15 @@ enum StatusIcon {
         if button.accessibilityLabel() != tip { button.setAccessibilityLabel(tip) }
     }
 
+    /// Every picture the item shows is this size, in points: the dials and the heat / disk takeover alike. That is
+    /// what keeps the item one width.
+    static let size = NSSize(width: 58, height: 22)
+
     /// The three dials with their names under them. Template (follows the menu bar) when nothing is strained.
     static func dials(_ state: State, appearance: NSAppearance) -> NSImage {
         let calm = state.followsMenuBar
         let pcts = [state.cpu, state.gpu, state.ram]
-        let img = NSImage(size: NSSize(width: 58, height: 22), flipped: true) { _ in
+        let img = NSImage(size: size, flipped: true) { _ in
             appearance.performAsCurrentDrawingAppearance {
                 for (i, (area, name)) in labels.enumerated() {
                     let sev = state.level(area)
@@ -286,19 +294,72 @@ enum StatusIcon {
         NSBezierPath(ovalIn: NSRect(x: c.x - 1.6, y: c.y - 1.6, width: 3.2, height: 3.2)).fill()
     }
 
-    /// The area's SF Symbol, drawn amber (red when critical). The colors are fixed, so it looks the same on a light
-    /// and a dark menu bar; the item keeps its fixed width around it.
+    /// The two fixed words beside a takeover symbol: what it is, then how bad.
+    static func words(_ area: Area, critical: Bool) -> (top: String, bottom: String) {
+        area == .disk ? ("DISK", critical ? "FULL" : "LOW") : ("MAC", "HOT")
+    }
+
+    /// The two takeover symbols, each with where its drawing sits inside its own image (in the image's points,
+    /// y down). An SF Symbol comes with empty room around the drawing, different for each one, so sizes and gaps are
+    /// set from the drawing itself. Measured once.
+    private static let glyphConfig = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+    private static let glyphs: [Area: (image: NSImage, ink: NSRect)] = {
+        var out: [Area: (image: NSImage, ink: NSRect)] = [:]
+        for area in [Area.heat, .disk] {
+            guard let image = NSImage(systemSymbolName: area.symbol, accessibilityDescription: area.name)?
+                .withSymbolConfiguration(glyphConfig) else { continue }
+            let k = 8, w = Int(ceil(image.size.width)) * k, h = Int(ceil(image.size.height)) * k
+            guard w > 0, h > 0,
+                  let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4,
+                                             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  case _ = { rep.size = NSSize(width: w / k, height: h / k) }(),   // in points, before the context is made from it
+                  let context = NSGraphicsContext(bitmapImageRep: rep) else { continue }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            image.draw(in: NSRect(origin: .zero, size: image.size))
+            NSGraphicsContext.restoreGraphicsState()
+            guard let data = rep.bitmapData else { continue }
+            var x0 = w, x1 = -1, y0 = h, y1 = -1   // bitmap rows run top to bottom
+            for y in 0..<h { for x in 0..<w where data[y * rep.bytesPerRow + x * 4 + 3] > 24 {
+                x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+            } }
+            guard x1 >= x0, y1 >= y0 else { continue }
+            let f = CGFloat(k)
+            out[area] = (image, NSRect(x: CGFloat(x0) / f, y: CGFloat(y0) / f, width: CGFloat(x1 - x0 + 1) / f, height: CGFloat(y1 - y0 + 1) / f))
+        }
+        return out
+    }()
+
+    /// The heat / disk takeover: the area's SF Symbol with its two words to the right, all amber (red when
+    /// critical). The colors are fixed, so it looks the same on a light and a dark menu bar. The same size as the
+    /// dials' picture, with the symbol-and-words group centered in it.
     static func symbol(_ area: Area, critical: Bool) -> NSImage {
         let color = critical ? red : amber
-        return NSImage(size: NSSize(width: 28, height: 16), flipped: false) { _ in
-            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-                .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
-            if let sym = NSImage(systemSymbolName: area.symbol, accessibilityDescription: area.name)?
-                .withSymbolConfiguration(config) {
-                let s = sym.size
-                let scale = min(1, 24 / s.width, 16 / s.height)
-                let w = s.width * scale, h = s.height * scale
-                sym.draw(in: NSRect(x: 14 - w / 2, y: 8 - h / 2, width: w, height: h))
+        let (top, bottom) = words(area, critical: critical)
+        let glyph = glyphs[area]   // measured here, not in the middle of drawing
+        return NSImage(size: size, flipped: true) { _ in
+            let font = NSFont.systemFont(ofSize: 7.5, weight: .semibold)
+            let lines = [top, bottom].map {
+                NSAttributedString(string: $0, attributes: [.font: font, .foregroundColor: color, .kern: 0.2])
+            }
+            let textWidth = (lines.map { $0.size().width }.max() ?? 0) - 0.2   // no tracking after the last letter
+            // the drawing's box: a drive is wide and low, a thermometer narrow and tall
+            let box = area == .disk ? NSSize(width: 20, height: 13) : NSSize(width: 12, height: 16)
+            let ink = glyph?.ink ?? NSRect(origin: .zero, size: box)
+            let scale = min(box.width / ink.width, box.height / ink.height)
+            let w = ink.width * scale, h = ink.height * scale, gap: CGFloat = 5
+            // centered as a group, on a half point so its edges stay sharp on a Retina menu bar
+            let left = ((size.width - (w + gap + textWidth)) / 2 * 2).rounded() / 2
+            if let glyph {
+                // place the whole symbol image so that its drawing lands in (left, middle)
+                let whole = NSRect(x: left - ink.minX * scale, y: (size.height - h) / 2 - ink.minY * scale,
+                                   width: glyph.image.size.width * scale, height: glyph.image.size.height * scale)
+                glyph.image.withSymbolConfiguration(glyphConfig.applying(NSImage.SymbolConfiguration(paletteColors: [color])))?
+                    .draw(in: whole, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
+            // baselines (y down) that put the two lines evenly around the picture's middle, where the dials sit
+            for (line, baseline) in zip(lines, [9.5, 17.5] as [CGFloat]) {
+                line.draw(at: NSPoint(x: left + w + gap, y: baseline - font.ascender))
             }
             return true
         }

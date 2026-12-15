@@ -75,6 +75,18 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
     var pa = F.rateParts(a), pb = F.rateParts(b);
     return '<span class="r2"><i>▲</i>' + pa[0] + "<small>" + pa[1] + " " + aLab + '</small></span><span class="r2"><i>▼</i>' + pb[0] + "<small>" + pb[1] + " " + bLab + "</small></span>";
   }
+  // A line under a row's big number has 114 px: the 128 px column, less its 10 px padding and 4 px clear of the
+  // chart. A longer line sticks out to the left, over the end of the chart. So a pair of numbers gives up decimals
+  // as it grows: the same number of decimals for both, so they read as a pair, picked from the bigger of the two.
+  // `steps` is [[from, decimals], ...], biggest first; a value that would round up to one more digit already
+  // counts as the next size (9.996 GB prints "10.0", not "10.00").
+  function pairDecimals(a, b, steps) {
+    var big = Math.max(isNum(a) ? a : 0, isNum(b) ? b : 0);
+    for (var i = 0; i < steps.length; i++) if (big >= steps[i][0]) return steps[i][1];
+    return 0;
+  }
+  var SWAP_STEPS = [[99.95 * V.GiB, 0], [9.995 * V.GiB, 1], [0, 2]];   // "116 / 117 GB", "11.2 / 12.0 GB", "6.47 / 8.00 GB"
+  var CPU_STEPS = [[99.95, 0], [0, 1]];                                 // "User 100 · Sys 0", "User 22.4 · Sys 11.1"
   function set(id, html) { var el = $(id); if (el.innerHTML !== html) el.innerHTML = html; }
   function top5(s) {
     return V.items(s).map(function (it) { return { name: it.name, by: it.by, bytes: it.memBytes, sessions: it.sessions }; })
@@ -91,13 +103,14 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
     });
 
     var mc = ms === "crit" ? "c" : ms === "warn" ? "w" : "";
-    var sc = V.swapCls(s);
+    var sc = V.swapCls(s), sd = pairDecimals(m.swapUsedBytes, m.swapTotalBytes, SWAP_STEPS);
     set("r-mem", '<b class="' + mc + '">' + F.pct(V.now(m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null, L.memUsedPct)) + "<small>% used</small></b>" +
       "<span>RAM " + F.gb(m.usedBytes, 1) + " / " + F.gb(m.totalBytes, 0) + " GB</span>" +
-      '<span class="' + sc + '">Swap ' + F.gb(m.swapUsedBytes) + " / " + F.gb(m.swapTotalBytes) + " GB</span>");
+      '<span class="' + sc + '">Swap ' + F.gb(m.swapUsedBytes, sd) + " / " + F.gb(m.swapTotalBytes, sd) + " GB</span>");
     var user = V.now(c.userPct, L.cpuUserPct), sys = V.now(c.systemPct, L.cpuSystemPct);
     var tot = isNum(c.totalPct) ? c.totalPct : isNum(user) && isNum(sys) ? user + sys : null;
-    set("r-cpu", "<b>" + F.pct(tot) + "<small>%</small></b><span>User " + F.pct(user, 1) + " · Sys " + F.pct(sys, 1) + "</span>");
+    var cd = pairDecimals(user, sys, CPU_STEPS);
+    set("r-cpu", "<b>" + F.pct(tot) + "<small>%</small></b><span>User " + F.pct(user, cd) + " · Sys " + F.pct(sys, cd) + "</span>");
     // like the Memory row: the GPU's memory in use, then its cores. (Its pixels / shapes halves nearly always match
     // the big number, so they're in the window and Help, not here.)
     set("r-gpu", "<b>" + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></b>" + (isNum(g.memBytes) ? "<span>Memory " + F.gb(g.memBytes, 1) + " GB</span>" : "") +

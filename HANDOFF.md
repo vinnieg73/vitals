@@ -1,9 +1,9 @@
 # Vitals — handoff
 
-_Last updated 2026-11-10 by Claude: version 1.1 is shipped and installed. Today, in order: version 1.0 (the accurate
-Claude Code model dots and the six review items Vinnie approved), a layout fix for the window (cut-off Load numbers,
-crowded Energy caption), and version 1.1 (the drop-down's Disk row says how much is free; the install script
-retries its last step)._
+_Last updated 2026-12-14 by Claude: version 1.2 is committed, pushed and tagged `v1.2` on Vinnie's go-ahead
+("commit push and ship everything", typed in the project chat 2026-12-14). 1.2 is two changes: the drop-down's swap
+line no longer runs over its chart, and the heat / low-disk menu bar icon says what it is ("DISK LOW", "DISK FULL",
+"MAC HOT"). What the install measured is in "The install of 1.2" below, once it has run._
 
 ## What it is
 A menu bar app for Vinnie's Mac that shows what Activity Monitor shows with every stat up front: three dials in the menu
@@ -13,13 +13,78 @@ the data the Swift side sends the pages; CLAUDE.md holds the lessons learned; do
 every change before today.
 
 ## Where things stand
-- Repo: PRIVATE github.com/vinnieg73/vitals, branch `main` only, pushed. Tags `v1.0` (3b3e107) and `v1.1`.
-- Installed: /Applications/Vitals.app, version 1.1, built from the commit tagged `v1.1`. Opens at login by itself
-  (Login Items shows it enabled).
-- Everything Vinnie has asked for is shipped. Nothing is half done.
-- Checks on the final tree (2026-11-10, cache build): build 0 warnings, `--selftest` 176 pass, page tests 92 pass,
-  window / popover / help / menubar rendered light and dark with no page errors, an unknown option (`--scan`) exits 2.
-  (At the v1.0 tag: the same, with 34 page tests.)
+- Repo: PRIVATE github.com/vinnieg73/vitals, branch `main` only, pushed. Tags `v1.0` (3b3e107), `v1.1` (eae5163)
+  and `v1.2` (the commit "Version 1.2: ...").
+- Version 1.2 (build 102) is the 13 files of that commit. Everything Vinnie has asked for is in it.
+- Installed: see "The install of 1.2" below. Opens at login by itself.
+- Checks on this tree (2026-12-14, cache build, version 1.2): clean build 0 warnings, `--selftest` 180 pass, page
+  tests 110 pass, window / popover / help / menubar rendered light and dark with no page errors, an unknown option
+  (`--scan`) exits 2, `--dump --bench` 28.1 ms CPU per tick (1.41% of one core; 33 to 38 ms on 2026-11-10).
+  (At the v1.1 tag: 176 selftest, 92 page tests.)
+
+## 2026-12-14 version 1.2, part 1: the drop-down's swap line fits (shipped)
+Vinnie's screenshot of the installed 1.1 drop-down: "Swap 11.19 / 12.00 GB" ran over the end of the Memory chart.
+- **Cause.** A row's right-hand column is 128 px with 10 px padding, so a line has 118 px. That swap line is
+  122.6 px (measured in headless Chromium at the real 356 pt width), so it stuck 4.6 px out to the left. It happened
+  whenever swap was 10 GB or more. Only the sample feed's small numbers had ever been checked.
+- **Fix, drop-down only** (`pairDecimals` in Resources/popover.html): the swap pair takes its decimals from the
+  bigger of the two numbers, the same for both: two under 10 GB ("Swap 6.47 / 8.00 GB"), one from 10 GB
+  ("Swap 11.2 / 12.0 GB"), none from 100 GB ("Swap 116 / 117 GB"). A number that would round up to one more digit
+  counts as the next size (9.996 reads "10.0"). The window keeps its own format. The column, the font and every
+  52 px row are as they were; with the sample feed the page is unchanged.
+- **Found by the new check and fixed the same way: the CPU line.** "User 100.0 · Sys 100.0" is 122.0 px (4.0 px
+  over the chart), and "User 100.0 · Sys 0.0" was 3 px from it. Now both lose the decimal when either is at 100:
+  "User 100 · Sys 0". Under 100 it reads as before ("User 22.4 · Sys 11.1").
+- **Widths, before and after** (px; a line may be 114: the column less padding and 4 px clear of the chart):
+  swap 11.19 / 12.00: 122.6 → 108.7 ("11.2 / 12.0"); 99.9 / 99.9: 122.6 → 108.7; 116.47 / 117: 136.6 → 102.0
+  ("116 / 117"); 3.21 / 12: 115.6 → about 101.7 ("3.2 / 12.0"); 9.99 / 9.99: 108.7, unchanged. CPU at 100 / 100:
+  122.0 → 101.3. Every other line already fit: RAM 127.9 / 128 GB 108.3, 140.0 W for Mac 104.2, ▼999.9 MB/s write
+  103.3, To battery 140 W 91.4, 1234.5 score 89.7, Memory 99.9 GB 88.8, Fan 13,517 rpm 84.0, 999.9 GB free 74.0.
+- **Page tests: 18 new (110 in all)**, light and dark, in scripts/test-pages.js ("popover: no line of a row's
+  right-hand column reaches its chart"). They feed the widest value each line can print (`fills`, `swaps`) and fail
+  if a line starts less than 4 px after its chart, is cut off, a row is not 52 px or the drop-down changes length.
+  One plants a too-long line to prove the check can fail. On the page as it was at eae5163, 8 of them fail (the
+  swap fit and format, and the two CPU cases, light and dark).
+- In the real web view (`--render popover`, this Mac's real numbers): "Swap 11.6 / 13.0 GB", amber, about 9 pt
+  clear of the chart, light and dark.
+- Help, README, DATA.md and CLAUDE.md's lessons say the rule.
+
+## 2026-12-14 version 1.2, part 2: the heat / low-disk icon says what it is (shipped)
+Vinnie took the amber low-disk drive in his menu bar for a "RAM logo" (the second time he had to ask what it
+meant). He was shown four mockups and picked option 1, "Name the symbol" (his message, 2026-12-14: "i like
+option 1 because it makes me want to free up the space more so that i see the dials again"). The takeover stays;
+it now names itself.
+- **The picture** (`StatusIcon.symbol`, StatusIcon.swift): the area's SF Symbol on the left, two short stacked
+  words to its right, all one fixed color (amber #E09A1D strained, red #D0342C critical), so it reads the same on
+  a light and a dark menu bar. Disk: a drive with "DISK" over "LOW", "DISK" over "FULL" when critical. Heat: a
+  thermometer with "MAC" over "HOT", amber or red. Words: system font 7.5 pt semibold, 0.2 tracking, baselines
+  at y 9.5 and 17.5 (y down), so the two lines sit evenly around the middle, where the dials sit.
+- **Same size as the dials**: every state is one 58 x 22 pt picture (`StatusIcon.size`), so the item's width cannot
+  change. `fixedLength` measured 64 pt before and measures 64 pt after, in every state (the 58 pt picture plus the
+  button's own 3 pt each side).
+- **Placed from the drawing, not the symbol's box.** An SF Symbol's image has empty room around the drawing (the
+  drive first came out 15 pt wide in a 20 pt box, with a 7 pt gap to the words). `StatusIcon.glyphs` measures each
+  drawing once; the drive is 19.5 x 13 pt, the thermometer about 10.5 x 16 pt, 5 pt from the words, and the
+  symbol-and-words group is centered: in the 58 pt picture the disk group runs from about 8 to 50 pt, the heat
+  group from about 12.5 to 44.5 pt.
+- **These are fixed words, not numbers**: the rule "never text in the menu bar" is now "never a number or other
+  changing text" (the file's header comment says so, dated). The button still has no title.
+- Tooltip and accessibility label are as before ("... — disk space strained"). When the image is set is unchanged
+  (only when the state changes; the light/dark observer only redraws on a real flip).
+- **Help's two pictures were redrawn** (`--render menubar` into Resources/menubar-states-{light,dark}.png) and its
+  Strained / Critical text names the words. README and DATA.md too.
+- **Selftest: 4 new (180 in all).** Each takeover picture is the symbol and two words in one color and nothing
+  else; the group sits in the middle with 2 pt or more clear all round; the words are DISK LOW / DISK FULL / MAC
+  HOT; every state's picture is 58 x 22 pt; every state measures the same width as the dials; the button has no
+  title; every state has its tooltip, also as its accessibility label. (The old picture check drew the image at a
+  third of its size in a corner of its bitmap and still passed; fixed. Lesson in CLAUDE.md.)
+- Looked at: the menu bar renders at 3x, enlarged 6x and scaled to the real 2x, light and dark. The words are
+  sharp and readable at real size and line up with the top and bottom of the drive. Honest notes: amber on a
+  light menu bar has less contrast than on a dark one (the same amber the dial names already use); and at 7.5 pt
+  the words are small, like the "CPU GPU RAM" names (7 pt).
+- **Not checked before the install**: the real menu bar. The redraw-loop check (2026-10-19 lesson) only shows
+  there, so CPU is measured after the install (see "The install of 1.2"). Help's icon section in the real web view
+  (`--render help` only draws the top of the page); the picture files themselves were looked at.
 
 ## 2026-11-10 version 1.1: free space in the drop-down, install retry (shipped)
 Vinnie saw the amber drive in his real menu bar and asked what it meant (the disk was under 10% free). The drop-down
@@ -83,6 +148,8 @@ are pixel for pixel where they were.
 Details of each are in the two sections below.
 
 ## Vinnie still owes a look (only he can see these on his real screen)
+0. After 1.2 is installed: the drop-down's Memory row with swap at 10 GB or more (clear of the chart), and, the
+   next time the disk is under 10% free, the menu bar's drive with "DISK LOW".
 1. The drop-down's Disk row: "N GB free" under the speeds, amber while the drive icon shows.
 2. The window at its smallest size under load: Load's three numbers, the Energy caption.
 3. The charts after a restart: quit Vitals and open it again (or restart the Mac), then open the window on 1 hour
@@ -209,8 +276,9 @@ in a 6 minute off-screen soak).
 
 ## Decisions Vinnie already made (don't re-offer)
 - Stats only: no headline sentences, verdicts or tips on the pages. Help keeps the explanations.
-- Menu bar: icon only, never text, one fixed width (58 pt), three dials. No battery in the icon or the drop-down
-  (macOS shows it). RAM needle = memory used %.
+- Menu bar: a picture only, never a number or other changing text, one fixed width (58 pt), three dials. The
+  heat / low-disk takeover carries two fixed words ("DISK LOW", "DISK FULL", "MAC HOT"; his pick, 2026-12-14, over
+  three other mockups). No battery in the icon or the drop-down (macOS shows it). RAM needle = memory used %.
 - Swap is judged by size (45% / 75% of RAM), never by how full the swap files are.
 - Sampling stays at 2 s (he declined 5 s), also with the lid shut or the screen locked.
 - The drop-down's charts stay at 5 minutes; the longer ranges are in the full window only.
@@ -221,8 +289,10 @@ in a 6 minute off-screen soak).
   `--soak` and `node scripts/test-pages.js`; ask him for screenshots.
 - Commit, push and install need his own typed words. Update README, this file, DATA.md and Help
   (Resources/help.html) with every change, before the commit. All checks green first.
-- Versions: two numbers, build = major x 100 + minor (1.1 = 101). Bump `Support/Info.plist` for each release and
-  tag it `v1.1`; build.sh refuses a pair that doesn't fit.
+- Versions: two numbers, build = major x 100 + minor (1.2 = 102). Bump `Support/Info.plist` for each release and
+  tag it `v1.2`; build.sh refuses a pair that doesn't fit. Next after 1.2 is 1.3 = 103.
+- A line in the drop-down's right-hand column has 114 px. A new line or number format needs its widest value in
+  `fills` / `swaps` in scripts/test-pages.js (the window's go in `heavy()`).
 - Test a new option on the cache build (`~/Library/Caches/VitalsBuild/Vitals.app`), never on the installed app.
 - After any change to the menu bar icon, measure CPU again in both a light and a dark menu bar (the 2026-10-19 redraw
   loop only showed in the real menu bar).
