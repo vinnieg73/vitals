@@ -3,8 +3,8 @@
 _Last updated 2026-12-15 by Claude: version 1.3 is committed, pushed and tagged `v1.3` on Vinnie's go-ahead
 ("Commit, push, and install.", typed in the project chat 2026-12-15 in answer to the note that 1.3 was ready; he did
 not ask for "drop-down only", so the window went too). 1.3 puts the drop-down's rows, and the window's chart rows,
-in the order of the menu bar's dials: CPU, GPU, Memory, then Disk, Network, Energy. What the install measured is
-in "The install of 1.3" below._
+in the order of the menu bar's dials: CPU, GPU, Memory, then Disk, Network, Energy. It is installed and running;
+what the install measured is in "The install of 1.3" below._
 
 ## What it is
 A menu bar app for Vinnie's Mac that shows what Activity Monitor shows with every stat up front: three dials in the menu
@@ -15,15 +15,32 @@ every change before today.
 
 ## Where things stand
 - Repo: PRIVATE github.com/vinnieg73/vitals, branch `main` only, pushed. Tags `v1.0` (3b3e107), `v1.1` (eae5163),
-  `v1.2` (b8028e6) and `v1.3` (the commit "Version 1.3, window: ...").
-- Version 1.3 (build 103) is two commits, so the second can be reverted on its own: "Version 1.3: the drop-down's
-  rows follow the dials" (Vinnie's request) and "Version 1.3, window: chart rows in the drop-down's order" (the
-  project assistant's call, which he let ship). Everything Vinnie has asked for is in. Nothing is half done.
-- Installed: see "The install of 1.3" below. Opens at login by itself.
+  `v1.2` (b8028e6) and `v1.3` (48caca8).
+- Version 1.3 (build 103) is two commits, so the second can be reverted on its own: c0b9441 "Version 1.3: the
+  drop-down's rows follow the dials" (Vinnie's request) and 48caca8 "Version 1.3, window: chart rows in the
+  drop-down's order" (the project assistant's call, which he let ship). Everything Vinnie has asked for is in.
+  Nothing is half done.
+- Installed: /Applications/Vitals.app, version 1.3, build 103, built from the commit tagged `v1.3`. Opens at login
+  by itself.
 - Checks on this tree (2026-12-15, cache build, version 1.3): clean build 0 warnings, `--selftest` 180 pass, page
   tests 134 pass, window / popover / help / menubar rendered light and dark with no page errors, an unknown option
   (`--scan`) exits 2, `--dump --bench` 38.2 ms CPU per tick (1.91% of one core) on a busy Mac (1,491 processes, two
   builds running; no Swift changed since 1.2, which measured 28.1 ms). (At the v1.2 tag: 180 selftest, 110 page tests.)
+  The build, the selftest and the page tests were run again on the committed tree (48caca8): the same counts.
+
+## The install of 1.3 (2026-12-15)
+- `scripts/build.sh --install` ended with "Installed to /Applications/Vitals.app (one copy running)" on the first
+  try. One Vitals process, from /Applications; its Info.plist says 1.3 and 103.
+- CPU of the installed copy (`top -l 7 -s 10`), dark menu bar, dials showing with an amber RAM dial, load average
+  about 6.5 to 9: first minute 0.6 to 0.7% of one core, then one 10 s sample at 3.8% with memory up from 25 to
+  32 MB; second minute 0.6 to 0.9% (0.54 s of CPU time in the 60 s), 26 MB. The log shows the app's web page
+  process being let go at 20:57:07, about a minute after that one high sample, which fits the drop-down having
+  been opened then (its page is released a minute after it closes). No redraw loop.
+- `--dump --bench` again on the cache build after the install: 38.5 ms CPU per tick (1.92% of one core), slowest
+  tick 66 ms, with a load average of 6.6 / 11.8 / 18.4 and 1,481 processes. The 28.1 ms of 2026-12-14 was with
+  1,120 processes; the cost is per process row, and 28.1 x 1,481 / 1,120 is 37 ms. So the higher number is the
+  bigger process list (and a busy Mac), not this change: no Swift code changed between 1.2 and 1.3.
+- The disk had 26.9% free, so the "DISK LOW" picture of 1.2 has still not been on the real menu bar.
 
 ## 2026-12-15 version 1.3: rows in the dials' order (shipped)
 Vinnie: the dials read CPU, GPU, RAM left to right, so the drop-down should read CPU, then GPU, then RAM top to
