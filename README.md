@@ -9,7 +9,7 @@ A menu bar app that shows what Activity Monitor shows, with every stat up front 
   drive, itself amber or red (no dot or badge), and two short fixed words beside it that say what it is: "MAC HOT", "DISK LOW", "DISK FULL" when critical
   (Vinnie's pick, 2026-12-14: the bare drive got mistaken for a RAM logo). The dials come back when the cause is gone. Battery is left to the system's own icon. Preview: `Resources/menubar-states-{light,dark}.png`
   (the pictures Help shows; redraw with `Vitals --render menubar <out.png> [light|dark]`).
-- **Click it** to open a popover with the short version (Memory reads % used, RAM used / total and swap used / total, in GB of 1024³ like Activity Monitor; the swap pair has two decimals under 10 GB, one from 10 GB, none from 100 GB, so the line never reaches its chart;
+- **Click it** to open a popover with the short version: six rows, top to bottom in the order the dials read left to right, CPU, GPU, Memory (the RAM dial), then Disk, Network, Energy (Vinnie, 2026-12-15; Memory used to be first). The page finds each row by its name, never by its place (Memory reads % used, RAM used / total and swap used / total, in GB of 1024³ like Activity Monitor; the swap pair has two decimals under 10 GB, one from 10 GB, none from 100 GB, so the line never reaches its chart;
   GPU reads % busy, the GPU's memory in use and its core count; the full window adds Pixels and Shapes, how busy
   its drawing and geometry halves are;
   Energy reads the whole Mac's power draw in watts ("W for Mac": what runs the Mac itself), from the battery's own meter, then fan speed (rpm,
@@ -72,6 +72,8 @@ over the end of its chart. The page tests feed it the widest values each line ca
 100 GB, RAM 127.9 / 128 GB, CPU at 100, 999.9 MB/s and 1.0 GB/s, 999.9 GB and 1.82 TB free, 140 W, a 13,517 rpm
 fan, the energy score), light and dark, and fail if any line starts less than 4 px after its chart, is cut off,
 or a row is not 52 px. A new line or number format there needs its widest value added to `fills` (or `swaps`).
+They also check the order of the rows (CPU, GPU, Memory, Disk, Network, Energy), that each row has its own chart and
+numbers, and that strained memory colors the Memory row and no other.
 
 ## Layout
 

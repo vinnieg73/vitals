@@ -135,7 +135,8 @@ function gapSnapshot(base, real, gap) {
     }
     const memLook = () => page.evaluate(() => {
       const win = document.querySelector("#ch-mem .ro .big"), pop = document.querySelector("#r-mem b");
-      const plot = document.querySelector("#ch-mem .plot") || document.querySelector(".pch .plot");
+      // the Memory row's chart, found by the row's name: it is not the first row on either page's drop-down order
+      const plot = document.querySelector("#ch-mem .plot") || document.getElementById("r-mem").parentElement.querySelector(".plot");
       const swapDd = Array.from(document.querySelectorAll("#ch-mem .kv dt")).filter((d) => d.textContent === "Swap").map((d) => d.nextElementSibling.className)[0];
       const swapSpan = Array.from(document.querySelectorAll("#r-mem span")).filter((d) => /^Swap/.test(d.textContent)).map((d) => d.className)[0];
       return { big: (win || pop).className.trim(), dot: plot.querySelector("circle.nd-a").getAttribute("class"),
@@ -581,6 +582,68 @@ function gapSnapshot(base, real, gap) {
       const planted = await columnLook();
       check(at + "the column check reports a line that reaches the chart when there is one",
         planted.bad.length === 1 && /^GPU 'Memory 127\.9 GB of 128' starts /.test(planted.bad[0]), planted.bad.join("; "));
+    }
+    await page.emulateMedia({ colorScheme: null });
+    await page.setViewportSize({ width: 1280, height: 880 });
+
+    /* ---------- popover: the rows read top to bottom like the menu bar's dials read left to right ---------- */
+    // CPU, GPU, Memory (the dials' RAM), then Disk, Network, Energy (Vinnie, 2026-12-15). A row is wired by its name,
+    // so each one keeps its own chart, its own numbers, and only Memory is ever colored by strain.
+    const ORDER = ["CPU", "GPU", "Memory", "Disk", "Network", "Energy"];
+    const rowsLook = () => page.evaluate(() => {
+      const css = (v) => { const i = document.createElement("i"); i.style.color = "var(" + v + ")"; document.body.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+      const warn = css("--warn"), crit = css("--crit");
+      const rows = Array.from(document.querySelectorAll(".pch")).map((row) => {
+        const svg = row.querySelector(".plot svg"), pr = row.querySelector(".pr");
+        // what kind of chart: which shapes the strip made ("level", "stack", "single", "mirror")
+        const kind = svg ? (Array.from(svg.querySelectorAll("path")).map((x) => (/f-(\w+)-a/.exec(x.getAttribute("class") || "") || [])[1]).filter(Boolean)[0] || "") : "none";
+        // anything in the row drawn in the amber or the red: text by its color, chart parts by their classes
+        const colored = Array.from(pr.querySelectorAll("*")).filter((el) => { const c = getComputedStyle(el).color; return c === warn || c === crit; }).map((el) => el.textContent);
+        const chart = svg ? Array.from(svg.querySelectorAll("stop.st-warn, stop.st-crit, circle.warn, circle.crit, line.thr.on")).map((el) => el.tagName + "." + el.getAttribute("class")) : [];
+        return { label: row.querySelector(".lab").textContent, id: pr.id, kind, text: Array.from(pr.children).map((el) => el.textContent), colored, chart,
+          top: row.getBoundingClientRect().top, height: row.getBoundingClientRect().height };
+      });
+      return { rows, scope: document.getElementById("pscope").getBoundingClientRect().height, page: document.body.getBoundingClientRect().height,
+        after: Array.from(document.querySelectorAll("#pscope ~ *")).map((x) => x.className || x.tagName).slice(0, 3) };
+    });
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 356, height: 900 });
+      await page.goto(url("popover.html"));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      const at = "popover " + scheme + ": ";
+      const calm = await rowsLook();
+      check(at + "the rows read CPU, GPU, Memory, Disk, Network, Energy, top to bottom",
+        calm.rows.map((r) => r.label).join(", ") === ORDER.join(", ") && calm.rows.every((r, i) => i === 0 || r.top > calm.rows[i - 1].top), JSON.stringify(calm.rows.map((r) => [r.label, r.top])));
+      check(at + "each row has its own chart (CPU stacked, GPU and Energy one line, Memory a level, Disk and Network mirrored)",
+        calm.rows.map((r) => r.label + " " + r.id + " " + r.kind).join(", ") === "CPU r-cpu stack, GPU r-gpu single, Memory r-mem level, Disk r-disk mirror, Network r-net mirror, Energy r-energy single",
+        calm.rows.map((r) => r.label + " " + r.id + " " + r.kind).join(", "));
+      const says = (r, re) => r.text.some((t) => re.test(t));
+      check(at + "each row has its own numbers (User / Sys under CPU, cores under GPU, RAM and Swap under Memory, ...)",
+        says(calm.rows[0], /^User .* · Sys /) && says(calm.rows[1], /^14 cores$/) && says(calm.rows[2], /^RAM /) && says(calm.rows[2], /^Swap /) && says(calm.rows[2], /% used$/) &&
+        says(calm.rows[3], /read$/) && says(calm.rows[3], / free$/) && says(calm.rows[4], / in$/) && says(calm.rows[4], / out$/) && says(calm.rows[5], / W for Mac$/),
+        JSON.stringify(calm.rows.map((r) => r.text)));
+      check(at + "six rows of 52 px, the drop-down as long as before the rows moved (601 px with the sample feed), Memory by app still under them",
+        calm.rows.length === 6 && calm.rows.every((r) => r.height === 52) && calm.scope === 312 && calm.page === 601 && calm.after.join(",") === "paxis,sec,DIV", JSON.stringify([calm.rows.map((r) => r.height), calm.scope, calm.page, calm.after]));
+      // memory and swap strained, then critical: the amber / red is on the Memory row, chart and numbers, and nowhere else
+      const tense = {};
+      for (const [word, code] of [["warn", 1], ["crit", 2]]) {
+        const s = strained(base, word === "crit" ? 90 : 72, word, code); s.strain.swap = word;
+        await page.evaluate((s) => window.Vitals.update(s), s);
+        tense[word] = await rowsLook();
+      }
+      const mem = (look) => look.rows.filter((r) => r.label === "Memory")[0], others = (look) => look.rows.filter((r) => r.label !== "Memory");
+      check(at + "strained memory and swap color the Memory row: its number, its swap line, its chart",
+        mem(tense.warn).colored.length === 3 && /% used$/.test(mem(tense.warn).colored[0]) && /^Swap /.test(mem(tense.warn).colored[2]) && mem(tense.warn).chart.some((c) => /stop\.st-warn/.test(c)) && mem(tense.warn).chart.some((c) => /circle\..*warn/.test(c)) &&
+        mem(tense.crit).colored.length === 3 && mem(tense.crit).chart.some((c) => /stop\.st-crit/.test(c)) && mem(tense.crit).chart.some((c) => /circle\..*crit/.test(c)),
+        JSON.stringify([mem(tense.warn).colored, mem(tense.warn).chart, mem(tense.crit).colored, mem(tense.crit).chart]));
+      check(at + "...and no other row: CPU, GPU, Disk, Network and Energy stay uncolored",
+        others(tense.warn).length === 5 && others(tense.warn).concat(others(tense.crit)).every((r) => r.colored.length === 0 && r.chart.length === 0),
+        JSON.stringify(others(tense.warn).concat(others(tense.crit)).map((r) => [r.label, r.colored, r.chart])));
+      await page.evaluate((s) => window.Vitals.update(s), strained(base, 40, "ok", 0));
+      const easy = await rowsLook();
+      check(at + "with nothing strained no row is colored, Memory included",
+        easy.rows.length === 6 && easy.rows.every((r) => r.colored.length === 0 && r.chart.length === 0), JSON.stringify(easy.rows.map((r) => [r.label, r.colored, r.chart])));
     }
     await page.emulateMedia({ colorScheme: null });
     await page.setViewportSize({ width: 1280, height: 880 });
