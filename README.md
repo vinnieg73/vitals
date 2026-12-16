@@ -18,7 +18,7 @@ A menu bar app that shows what Activity Monitor shows, with every stat up front 
   charger's output is the two added together; the window's Energy readout shows "To battery" too, in place of "Time left" while plugged in. No battery % there: macOS's own icon shows it. Disk and
   Network say "read" / "write" and "in" / "out". In "Memory by app" (and the window's list) a loose process says in
   gray who started it ("Claude Code · folder", or an app), and `node` / `python3` are named after their script. Each Claude Code session's dot is its own model (from that session's own transcript; gray when not known). Macs without a battery show the
-  energy impact score there instead: no unit, 100 ≈ one CPU core fully busy, the same score as the app list's Energy column). **⌃⌥⌘V** (or Open Vitals, ⌘O) opens the full window. Its charts switch between the last 5 minutes, the last hour and
+  energy impact score there instead: no unit, 100 ≈ one CPU core fully busy, the same score as the app list's Energy column). **⌃⌥⌘V** (or Open Vitals, ⌘O) opens the full window. Its charts are in the same order as the drop-down's rows (CPU, GPU, Memory, Disk, Network, Energy) and switch between the last 5 minutes, the last hour and
   the last 12 hours (a point a minute, gaps where the Mac slept). The installed app keeps that history across restarts in
   `~/Library/Application Support/Vitals/history.json` (written at most every 5 minutes, on quit and before sleep); the
   time Vitals wasn't running shows as a gap. Test builds and every command-line mode keep it in memory only.
@@ -73,7 +73,8 @@ over the end of its chart. The page tests feed it the widest values each line ca
 fan, the energy score), light and dark, and fail if any line starts less than 4 px after its chart, is cut off,
 or a row is not 52 px. A new line or number format there needs its widest value added to `fills` (or `swaps`).
 They also check the order of the rows (CPU, GPU, Memory, Disk, Network, Energy), that each row has its own chart and
-numbers, and that strained memory colors the Memory row and no other.
+numbers, and that strained memory colors the Memory row and no other. The same three checks run on the window's chart
+rows, with the hover labels at 5 min, 1 hour and 12 hours.
 
 ## Layout
 

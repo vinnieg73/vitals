@@ -33,8 +33,8 @@ chart), so there a pair of numbers gives up decimals as it grows, the same for b
 one from 10 GB ("Swap 11.2 / 12.0 GB"), none from 100 GB ("Swap 116 / 117 GB"); "User 22.4 · Sys 11.1" reads
 "User 100 · Sys 0" when either is at 100. A value that would round up to one more digit counts as the next size.
 Any field may be `null` when unknown; the page shows "–".
-The order of the areas on a page is the page's own: the drop-down shows CPU, GPU, Memory, Disk, Network, Energy (the
-menu bar dials' order, then the rest), each row found by its name. The order of the keys in the feed means nothing.
+The order of the areas on a page is the page's own: the drop-down and the window show CPU, GPU, Memory, Disk, Network,
+Energy (the menu bar dials' order, then the rest), each row found by its name. The order of the keys in the feed means nothing.
 
 ```js
 {

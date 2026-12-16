@@ -648,6 +648,69 @@ function gapSnapshot(base, real, gap) {
     await page.emulateMedia({ colorScheme: null });
     await page.setViewportSize({ width: 1280, height: 880 });
 
+    /* ---------- window: its chart rows are in the same order as the drop-down's ---------- */
+    // Each row is wired by its name here too: its own chart, readout and hover label, at every chart range, and only
+    // the Memory row is ever colored by strain.
+    const winRows = () => page.evaluate(() => {
+      const css = (v) => { const i = document.createElement("i"); i.style.color = "var(" + v + ")"; document.body.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+      const warn = css("--warn"), crit = css("--crit");
+      return Array.from(document.querySelectorAll("#scope .ch")).map((row) => {
+        const svg = row.querySelector(".plot svg"), ro = row.querySelector(".ro"), tag = row.querySelector(".plot .htag");
+        const kind = Array.from(svg.querySelectorAll("path")).map((x) => (/f-(\w+)-a/.exec(x.getAttribute("class") || "") || [])[1]).filter(Boolean)[0] || "";
+        const colored = Array.from(ro.querySelectorAll(".big, dd")).filter((el) => { const c = getComputedStyle(el).color; return c === warn || c === crit; })
+          .map((el) => (el.previousElementSibling && el.tagName === "DD" ? el.previousElementSibling.textContent : "big"));
+        const chart = Array.from(svg.querySelectorAll("stop.st-warn, stop.st-crit, circle.warn, circle.crit, line.thr.on")).map((el) => el.tagName + "." + el.getAttribute("class"));
+        const tagColor = tag && tag.style.display !== "none" ? getComputedStyle(tag).color : null;
+        return { label: row.querySelector(".nm b").textContent, id: row.id, kind, colored, chart, top: row.getBoundingClientRect().top, height: row.getBoundingClientRect().height,
+          first: (ro.querySelector("dt") || {}).textContent || "", tag: tag && tag.style.display !== "none" ? tag.textContent : null, tagColored: tagColor === warn || tagColor === crit,
+          scale: Array.from(row.querySelectorAll(".plot .sc")).map((x) => x.textContent).join(" / ") };
+      });
+    });
+    const hoverMid = (frac) => page.evaluate((frac) => {
+      const plot = document.querySelector("#ch-cpu .plot"), r = plot.getBoundingClientRect();
+      document.getElementById("scope").dispatchEvent(new MouseEvent("mousemove", { clientX: r.left + frac * plot.clientWidth, clientY: r.top + 5, bubbles: true }));
+    }, frac);
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(url("window.html"));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      const at = "window " + scheme + ": ";
+      const calm = await winRows();
+      check(at + "the chart rows read CPU, GPU, Memory, Disk, Network, Energy, top to bottom, like the drop-down",
+        calm.map((r) => r.label).join(", ") === ORDER.join(", ") && calm.every((r, i) => i === 0 || r.top > calm[i - 1].top), JSON.stringify(calm.map((r) => [r.label, r.top])));
+      check(at + "each row has its own chart, scale and first stat, and its height (GPU 44 px, the others 68)",
+        calm.map((r) => [r.id, r.kind, r.first, r.height].join(" ")).join(", ") === "ch-cpu stack User 68, ch-gpu single Pixels 44, ch-mem level Pressure 68, ch-disk mirror Read today 68, ch-net mirror Packets in/s 68, ch-energy single Battery 68" &&
+        /^100% \/ 0$/.test(calm[0].scale) && /^100% \/ 0$/.test(calm[2].scale) && /B\/s \/ .*B\/s$/.test(calm[3].scale) && /W \/ 0$/.test(calm[5].scale),
+        JSON.stringify(calm.map((r) => [r.id, r.kind, r.first, r.height, r.scale])));
+      // strained, then critical memory and swap: the Memory row's big number, Pressure, Swap and chart, and no other row
+      const tense = {};
+      for (const [word, code] of [["warn", 1], ["crit", 2]]) {
+        const s = strained(base, word === "crit" ? 90 : 72, word, code); s.strain.swap = word;
+        await page.evaluate((s) => window.Vitals.update(s), s);
+        await hoverMid(0.9);
+        tense[word] = await winRows();
+      }
+      const all = tense.warn.concat(tense.crit), memRows = all.filter((r) => r.id === "ch-mem"), rest = all.filter((r) => r.id !== "ch-mem");
+      check(at + "strained memory and swap color the Memory row: its number, Pressure, Swap, its chart and its hover label",
+        memRows.length === 2 && memRows.every((r) => r.colored.join(",") === "big,Pressure,Swap" && r.tagColored) &&
+        memRows[0].chart.some((c) => /stop\.st-warn/.test(c)) && memRows[1].chart.some((c) => /stop\.st-crit/.test(c)), JSON.stringify(memRows.map((r) => [r.colored, r.chart, r.tag, r.tagColored])));
+      check(at + "...and no other row: CPU, GPU, Disk, Network and Energy stay uncolored, hover labels too",
+        rest.length === 10 && rest.every((r) => r.colored.length === 0 && r.chart.length === 0 && !r.tagColored), JSON.stringify(rest.map((r) => [r.label, r.colored, r.chart, r.tagColored])));
+      // hover: every row's label is its own kind of value, at each chart range
+      await page.evaluate((s) => window.Vitals.update(s), base);
+      const tags = {};
+      for (const rg of ["5m", "1h", "12h"]) {
+        await page.evaluate((rg) => window.Vitals.setRange(rg), rg);
+        await hoverMid(0.97);
+        tags[rg] = (await winRows()).map((r) => r.tag);
+      }
+      await page.evaluate(() => { document.getElementById("scope").dispatchEvent(new MouseEvent("mouseleave")); window.Vitals.setRange("5m"); });
+      const own = (t) => t.length === 6 && /^\d+%$/.test(t[0]) && /^\d+%$/.test(t[1]) && /^\d+%$/.test(t[2]) && /B\/s · .*B\/s|– · –/.test(t[3]) && /B\/s · .*B\/s|– · –/.test(t[4]) && /^[\d.]+ W$/.test(t[5]);
+      check(at + "hovering shows each row its own value (%, %, %, read · write, in · out, watts) at 5 min, 1 hour and 12 hours",
+        own(tags["5m"]) && own(tags["1h"]) && own(tags["12h"]), JSON.stringify(tags));
+    }
+    await page.emulateMedia({ colorScheme: null });
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));

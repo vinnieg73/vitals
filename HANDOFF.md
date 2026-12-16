@@ -1,9 +1,10 @@
 # Vitals — handoff
 
-_Last updated 2026-12-14 by Claude: version 1.2 is committed, pushed and tagged `v1.2` on Vinnie's go-ahead
-("commit push and ship everything", typed in the project chat 2026-12-14). 1.2 is two changes: the drop-down's swap
-line no longer runs over its chart, and the heat / low-disk menu bar icon says what it is ("DISK LOW", "DISK FULL",
-"MAC HOT"). It is installed and running; what the install measured is in "The install of 1.2" below._
+_Last updated 2026-12-15 by Claude: version 1.3 is committed, pushed and tagged `v1.3` on Vinnie's go-ahead
+("Commit, push, and install.", typed in the project chat 2026-12-15 in answer to the note that 1.3 was ready; he did
+not ask for "drop-down only", so the window went too). 1.3 puts the drop-down's rows, and the window's chart rows,
+in the order of the menu bar's dials: CPU, GPU, Memory, then Disk, Network, Energy. What the install measured is
+in "The install of 1.3" below._
 
 ## What it is
 A menu bar app for Vinnie's Mac that shows what Activity Monitor shows with every stat up front: three dials in the menu
@@ -13,15 +14,51 @@ the data the Swift side sends the pages; CLAUDE.md holds the lessons learned; do
 every change before today.
 
 ## Where things stand
-- Repo: PRIVATE github.com/vinnieg73/vitals, branch `main` only, pushed. Tags `v1.0` (3b3e107), `v1.1` (eae5163)
-  and `v1.2` (b8028e6).
-- Version 1.2 (build 102) is the 13 files of that commit. Everything Vinnie has asked for is in it. Nothing is half done.
-- Installed: /Applications/Vitals.app, version 1.2, build 102, built from the commit tagged `v1.2`. Opens at login
-  by itself.
-- Checks on this tree (2026-12-14, cache build, version 1.2): clean build 0 warnings, `--selftest` 180 pass, page
-  tests 110 pass, window / popover / help / menubar rendered light and dark with no page errors, an unknown option
-  (`--scan`) exits 2, `--dump --bench` 28.1 ms CPU per tick (1.41% of one core; 33 to 38 ms on 2026-11-10).
-  (At the v1.1 tag: 176 selftest, 92 page tests.)
+- Repo: PRIVATE github.com/vinnieg73/vitals, branch `main` only, pushed. Tags `v1.0` (3b3e107), `v1.1` (eae5163),
+  `v1.2` (b8028e6) and `v1.3` (the commit "Version 1.3, window: ...").
+- Version 1.3 (build 103) is two commits, so the second can be reverted on its own: "Version 1.3: the drop-down's
+  rows follow the dials" (Vinnie's request) and "Version 1.3, window: chart rows in the drop-down's order" (the
+  project assistant's call, which he let ship). Everything Vinnie has asked for is in. Nothing is half done.
+- Installed: see "The install of 1.3" below. Opens at login by itself.
+- Checks on this tree (2026-12-15, cache build, version 1.3): clean build 0 warnings, `--selftest` 180 pass, page
+  tests 134 pass, window / popover / help / menubar rendered light and dark with no page errors, an unknown option
+  (`--scan`) exits 2, `--dump --bench` 38.2 ms CPU per tick (1.91% of one core) on a busy Mac (1,491 processes, two
+  builds running; no Swift changed since 1.2, which measured 28.1 ms). (At the v1.2 tag: 180 selftest, 110 page tests.)
+
+## 2026-12-15 version 1.3: rows in the dials' order (shipped)
+Vinnie: the dials read CPU, GPU, RAM left to right, so the drop-down should read CPU, then GPU, then RAM top to
+bottom ("I think that flows better with what we're trying to show there"). Memory used to be first.
+- **Drop-down** (Resources/popover.html): the six rows are CPU, GPU, Memory, Disk, Network, Energy. Only the order
+  changed: every row keeps its name ("Memory" stays "Memory"), numbers, colors, chart type and 52 px; the
+  drop-down is 601 px long with the sample feed before and after; "Memory by app" is where it was.
+- **Rows are wired by name now, not by place.** The page used to pair charts, data and the memory strain color
+  with rows by position (`specs[i]`, `plots[i]`, `data[i]`, `i === 0` meaning memory). Each chart is now found from
+  its row's id (`SPECS`, `ROWS`, `data.mem`), and only `mem` is colored by strain. Moving a row again is an edit
+  to the HTML alone.
+- **Window** (Resources/window.html), the same order for its chart rows: this was the project assistant's call,
+  not Vinnie's words, kept apart so it can be dropped. The readouts were reached by place too (`CH[0]` ... `CH[5]`);
+  they are reached by name (`BY.mem`, `BY.energy`). GPU keeps its slim 44 px row, the others 68 px; the block of
+  charts is 384 px high as before. With the sample feed every row's readout text is the same as before the move,
+  on both pages.
+- **One-pixel side effect, both pages**: the first row has no line above it, so its chart is 1 px taller than the
+  others. That was Memory's chart; now it is CPU's.
+- **Page tests: 24 new (134 in all)**, light and dark. Drop-down (14): the order; each row has its own chart type
+  and numbers; six rows of 52 px, 601 px long, "Memory by app" under them; strained and critical memory and swap
+  color the Memory row (number, swap line, chart) and no other row; nothing colored when nothing is strained.
+  Window (10): the order; each row's chart type, scale, first stat and height; the strain colors (number,
+  Pressure, Swap, chart, hover label) on Memory and no other row; the hover label of every row is its own kind of
+  value at 5 min, 1 hour and 12 hours. The 1.2 fit checks pass unchanged (they find rows by name).
+- **The tests were shown to catch the mistake**: with strain tied to the first row again (the old `i === 0`),
+  3 tests fail on the drop-down and 4 on the window. Honest limit: tying strain to the wrong row cannot color a
+  CPU, GPU, Disk, Network or Energy chart (only a "level" chart takes colors), so that mistake shows as Memory
+  losing its amber, which is what the failing tests report.
+- Help says the order (menu bar icon section); README and DATA.md too. The glossary in Help ("What the numbers
+  mean") was left as it is: it is a list of terms that starts with memory, not a list of the rows.
+- Pictures redrawn with `--render ... --warm 40`: docs/shots/strip-popover{,-dark}.png and
+  strip-window{,-dark}.png. Help's two menu bar pictures did not change (byte-identical to a fresh render).
+- Looked at, in the real web view with this Mac's real numbers, light and dark: the drop-down and the window both
+  read CPU, GPU, Memory, Disk, Network, Energy, and the amber band and amber numbers are on the Memory row only.
+- Not seen on his real screen by anyone but him: only he can look at the installed drop-down.
 
 ## The install of 1.2 (2026-12-14)
 - `scripts/build.sh --install` ended with "Installed to /Applications/Vitals.app (one copy running)" on the first
@@ -161,6 +198,7 @@ are pixel for pixel where they were.
 Details of each are in the two sections below.
 
 ## Vinnie still owes a look (only he can see these on his real screen)
+00. After 1.3 is installed: the drop-down and the window read CPU, GPU, Memory from the top.
 0. After 1.2 is installed: the drop-down's Memory row with swap at 10 GB or more (clear of the chart), and, the
    next time the disk is under 10% free, the menu bar's drive with "DISK LOW".
 1. The drop-down's Disk row: "N GB free" under the speeds, amber while the drive icon shows.
@@ -289,6 +327,7 @@ in a 6 minute off-screen soak).
 
 ## Decisions Vinnie already made (don't re-offer)
 - Stats only: no headline sentences, verdicts or tips on the pages. Help keeps the explanations.
+- The drop-down's rows follow the dials: CPU, GPU, Memory, then Disk, Network, Energy (2026-12-15).
 - Menu bar: a picture only, never a number or other changing text, one fixed width (58 pt), three dials. The
   heat / low-disk takeover carries two fixed words ("DISK LOW", "DISK FULL", "MAC HOT"; his pick, 2026-12-14, over
   three other mockups). No battery in the icon or the drop-down (macOS shows it). RAM needle = memory used %.
@@ -303,7 +342,9 @@ in a 6 minute off-screen soak).
 - Commit, push and install need his own typed words. Update README, this file, DATA.md and Help
   (Resources/help.html) with every change, before the commit. All checks green first.
 - Versions: two numbers, build = major x 100 + minor (1.2 = 102). Bump `Support/Info.plist` for each release and
-  tag it `v1.2`; build.sh refuses a pair that doesn't fit. Next after 1.2 is 1.3 = 103.
+  tag it `v1.3`; build.sh refuses a pair that doesn't fit. Next after 1.3 is 1.4 = 104.
+- The pages find a row by its id ("r-mem", "ch-mem"), never by its place. Keep it that way: a reorder is then an
+  edit to the HTML only.
 - A line in the drop-down's right-hand column has 114 px. A new line or number format needs its widest value in
   `fills` / `swaps` in scripts/test-pages.js (the window's go in `heavy()`).
 - Test a new option on the cache build (`~/Library/Caches/VitalsBuild/Vitals.app`), never on the installed app.

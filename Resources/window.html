@@ -122,10 +122,12 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
   <label class="search"><svg width="13" height="13" viewBox="0 0 16 16"><circle cx="6.8" cy="6.8" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 10.6 14.5 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><input id="q" placeholder="Search processes" spellcheck="false" autocomplete="off"></label>
 </header>
 
+<!-- Top to bottom in the order the menu bar's dials read left to right, like the drop-down: CPU, GPU, RAM (Memory);
+     then the rest (2026-12-15). The script finds each row by its id ("ch-cpu"), never by its place here. -->
 <div class="scope" id="scope">
-  <div class="ch" id="ch-mem"><div class="nm"><b>Memory</b><span id="sub-mem"></span></div><div class="plot"></div><div class="ro"></div></div>
   <div class="ch" id="ch-cpu"><div class="nm"><b>CPU</b><span id="sub-cpu"></span><div class="cores" id="cores"></div></div><div class="plot"></div><div class="ro"></div></div>
   <div class="ch slim" id="ch-gpu"><div class="nm"><b>GPU</b><span id="sub-gpu"></span></div><div class="plot"></div><div class="ro"></div></div>
+  <div class="ch" id="ch-mem"><div class="nm"><b>Memory</b><span id="sub-mem"></span></div><div class="plot"></div><div class="ro"></div></div>
   <div class="ch" id="ch-disk"><div class="nm"><b>Disk</b><span id="sub-disk"></span></div><div class="plot"></div><div class="ro"></div></div>
   <div class="ch" id="ch-net"><div class="nm"><b>Network</b><span id="sub-net"></span></div><div class="plot"></div><div class="ro"></div></div>
   <div class="ch" id="ch-energy"><div class="nm"><b>Energy</b><span id="sub-energy"></span></div><div class="plot"></div><div class="ro"></div></div>
@@ -199,18 +201,19 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
   function pctTag(v) { return isNum(v) ? Math.round(v) + "%" : "–"; }
   function pair(a, b) { return F.rate(a) + " · " + F.rate(b); }
 
-  // each channel: chart spec, live series, readout, hover tag
+  // each channel: chart spec, live series, readout, hover tag. A channel finds its row by its id ("ch-mem") and is
+  // reached by name (BY.mem), never by its place in this list or on the page.
   var CH = [
-    { id: "mem", opt: { type: "level", max: 100, pad: 8 }, unit: "%",
-      data: function () { return [C.memUsedPct]; },
-      tag: function (i) { return pctTag(C.memUsedPct[i]); },
-      tagCls: function (i) { return sevCls(MS[i]); } },
     { id: "cpu", opt: { type: "stack", max: 100, pad: 8 }, unit: "%",
       data: function () { return [C.cpuSystemPct, C.cpuUserPct]; },
       tag: function (i) { var a = C.cpuSystemPct[i], b = C.cpuUserPct[i]; return isNum(a) && isNum(b) ? pctTag(a + b) : "–"; } },
     { id: "gpu", opt: { type: "single", max: 100, pad: 6 }, unit: "%",
       data: function () { return [C.gpuPct]; },
       tag: function (i) { return pctTag(C.gpuPct[i]); } },
+    { id: "mem", opt: { type: "level", max: 100, pad: 8 }, unit: "%",
+      data: function () { return [C.memUsedPct]; },
+      tag: function (i) { return pctTag(C.memUsedPct[i]); },
+      tagCls: function (i) { return sevCls(MS[i]); } },
     { id: "disk", opt: { type: "mirror", floor: 1e6, pad: 8 }, unit: "Bps",
       data: function () { return [C.diskReadBps, C.diskWriteBps]; },
       tag: function (i) { return pair(C.diskReadBps[i], C.diskWriteBps[i]); } },
@@ -222,7 +225,9 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
       data: function () { return [useW ? C.powerW : C.energyImpact]; },
       tag: function (i) { var v = (useW ? C.powerW : C.energyImpact)[i]; return isNum(v) ? v.toFixed(1) + (useW ? " W" : "") : "–"; } }
   ];
+  var BY = {};
   CH.forEach(function (c) {
+    BY[c.id] = c;
     var row = $("ch-" + c.id);
     c.plot = row.querySelector(".plot");
     c.ro = row.querySelector(".ro");
@@ -250,7 +255,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     if (s.long) LONG = s.long;   // a snapshot without it (an older one pushed on open) keeps the last one
     C = range === "5m" ? L : longView(LONG, RANGES[range].cap);
     MS = V.memSev(s, C);
-    useW = V.useWatts(s, L); CH[5].unit = useW ? "W" : "";
+    useW = V.useWatts(s, L); BY.energy.unit = useW ? "W" : "";
     var ms = V.memState(s);
     layout();
     CH.forEach(function (c) {
@@ -312,7 +317,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
 
     $("sub-mem").textContent = F.gbShort(m.totalBytes || h.memBytes);
     var used = V.now(m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null, L.memUsedPct);
-    CH[0].ro.innerHTML = bigOne(F.pct(used), "%", "Used · " + F.gb(m.usedBytes) + " GB", sevCls(ms)) +
+    BY.mem.ro.innerHTML = bigOne(F.pct(used), "%", "Used · " + F.gb(m.usedBytes) + " GB", sevCls(ms)) +
       kv([["Pressure", u(F.pct(V.now(m.pressurePct, L.pressurePct)), "%"), sevCls(ms)], ["Cached", u(F.gb(m.cachedBytes), "GB")],
         ["Swap", u(swapGb(m.swapUsedBytes), "GB") + "<small> / " + swapGb(m.swapTotalBytes) + "</small>", swapCls]]) +
       kv([["App", u(F.gb(m.appBytes), "GB")], ["Wired", u(F.gb(m.wiredBytes), "GB")], ["Compressed", u(F.gb(m.compressedBytes), "GB")]]);
@@ -324,21 +329,21 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     $("cores").innerHTML = bars(P) + (P.length && E.length ? '<i class="gap"></i>' : "") + bars(E);
     var user = V.now(c.userPct, L.cpuUserPct), sys = V.now(c.systemPct, L.cpuSystemPct);
     var tot = isNum(c.totalPct) ? c.totalPct : isNum(user) && isNum(sys) ? user + sys : null;
-    CH[1].ro.innerHTML = bigOne(F.pct(tot), "%", "Total") +
+    BY.cpu.ro.innerHTML = bigOne(F.pct(tot), "%", "Total") +
       kv([["User", u(F.pct(user, 1), "%")], ["System", u(F.pct(sys, 1), "%")], ["Idle", u(F.pct(isNum(c.idlePct) ? c.idlePct : isNum(tot) ? 100 - tot : null, 1), "%")]]) +
       kv([["Load", (c.load || []).map(load).join("&nbsp; ") || "–"], ["Threads", F.int(t.threads)], ["Processes", F.int(t.processes)]]);
 
     $("sub-gpu").textContent = h.gpuCores ? h.gpuCores + " cores" : "";
-    CH[2].ro.innerHTML = '<div><div class="big">' + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></div></div>" +
+    BY.gpu.ro.innerHTML = '<div><div class="big">' + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></div></div>" +
       kv([["Pixels", u(F.pct(g.rendererPct), "%")], ["Shapes", u(F.pct(g.tilerPct), "%")]]) + kv([["Memory", u(F.gb(g.memBytes, 1), "GB")]]);
 
     $("sub-disk").textContent = d.volume || "";
-    CH[3].ro.innerHTML = bigTwo(V.now(d.readBps, L.diskReadBps), "read", V.now(d.writeBps, L.diskWriteBps), "write") +
+    BY.disk.ro.innerHTML = bigTwo(V.now(d.readBps, L.diskReadBps), "read", V.now(d.writeBps, L.diskWriteBps), "write") +
       kv([["Read today", dec(d.readTodayBytes, true)], ["Written today", dec(d.writtenTodayBytes, true)], ["Swapped out", swappedOut(m.swapOutBytesSinceBoot)]]) +
       kv([["Free", dec(d.freeBytes)], ["Used", dec(d.usedBytes)], ["Capacity", dec(d.totalBytes)]]);
 
     $("sub-net").textContent = n.iface || "";
-    CH[4].ro.innerHTML = bigTwo(V.now(n.inBps, L.netInBps), "in", V.now(n.outBps, L.netOutBps), "out") +
+    BY.net.ro.innerHTML = bigTwo(V.now(n.inBps, L.netInBps), "in", V.now(n.outBps, L.netOutBps), "out") +
       kv([["Packets in/s", F.int(n.packetsInPs)], ["Packets out/s", F.int(n.packetsOutPs)]]) +
       kv([["Received today", dec(n.inTodayBytes, true)], ["Sent today", dec(n.outTodayBytes, true)]]);
 
@@ -346,7 +351,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     var hasBatt = isNum(e.batteryPct);
     $("sub-energy").textContent = e.pluggedIn ? (e.adapterWatts ? "On " + e.adapterWatts + " W charger" : "On power") : hasBatt ? "On battery" : "";
     var pw = useW ? V.now(e.watts, L.powerW) : V.now(e.impact, L.energyImpact);
-    CH[5].ro.innerHTML = bigOne(isNum(pw) ? pw.toFixed(1) : "–", useW ? "W" : "", useW ? "Power draw, whole Mac" : "Energy score") +
+    BY.energy.ro.innerHTML = bigOne(isNum(pw) ? pw.toFixed(1) : "–", useW ? "W" : "", useW ? "Power draw, whole Mac" : "Energy score") +
       // plugged in, what goes into the battery takes the Time left row (that's only a what-if then), so both columns stay 3 rows
       kv([hasBatt && ["Battery", u(F.pct(e.batteryPct), "%")],
         e.pluggedIn && isNum(e.batteryW) ? ["To battery", u(Math.round(e.batteryW), "W")] : hasBatt && ["Time left", isNum(e.minutesLeft) ? F.hm(e.minutesLeft).replace(" min", " m") : "–"], ["Thermal", thermal]]) +
