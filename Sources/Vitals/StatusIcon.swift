@@ -16,12 +16,12 @@ enum StatusIcon {
     enum Area: Int, CaseIterable {
         case memory, heat, disk, cpu, gpu // no battery: the system's own battery icon covers it
 
-        var symbol: String {
+        /// The SF Symbol of a takeover picture. Only heat and disk take over; the others have dials.
+        var symbol: String? {
             switch self {
-            case .memory: "memorychip"
             case .heat: "thermometer.medium"
             case .disk: "internaldrive"
-            case .cpu, .gpu: "cpu" // never shown: they have dials
+            case .memory, .cpu, .gpu: nil
             }
         }
 
@@ -327,7 +327,7 @@ enum StatusIcon {
     private static let glyphs: [Area: (image: NSImage, ink: NSRect)] = {
         var out: [Area: (image: NSImage, ink: NSRect)] = [:]
         for area in [Area.heat, .disk] {
-            guard let image = NSImage(systemSymbolName: area.symbol, accessibilityDescription: area.name)?
+            guard let name = area.symbol, let image = NSImage(systemSymbolName: name, accessibilityDescription: area.name)?
                 .withSymbolConfiguration(glyphConfig) else { continue }
             let k = 8, w = Int(ceil(image.size.width)) * k, h = Int(ceil(image.size.height)) * k
             guard w > 0, h > 0,
