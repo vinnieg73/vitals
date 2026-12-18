@@ -912,6 +912,33 @@ function gapSnapshot(base, real, gap) {
       foot: document.getElementById("footR").textContent }));
     check("window: ?range=12h opens on the 12-hour charts", asked.on === "12h" && asked.axis === "12 h" && /12 hours/.test(asked.foot), JSON.stringify(asked));
 
+    /* ---------- sample.js (the browser's fake feed) has the real feed's fields, as DATA.md lists them ---------- */
+    const FEED = {
+      host: "model chip pCores eCores gpuCores memBytes os uptimeSec user",
+      memory: "totalBytes usedBytes appBytes wiredBytes compressedBytes cachedBytes freeBytes pressurePct level swapUsedBytes swapTotalBytes swapOutBytesSinceBoot",
+      strain: "memory swap cpu gpu heat disk", cpu: "totalPct userPct systemPct idlePct cores load", gpu: "pct rendererPct tilerPct memBytes",
+      energy: "batteryPct pluggedIn charging fullyCharged adapterWatts cycles healthPct minutesLeft thermal fanRPM impact watts batteryW",
+      disk: "volume totalBytes usedBytes freeBytes readBps writeBps readTodayBytes writtenTodayBytes",
+      network: "iface inBps outBps packetsInPs packetsOutPs inTodayBytes outTodayBytes",
+      live: "stepSec pressurePct swapUsedBytes memUsedPct memStrain cpuUserPct cpuSystemPct gpuPct diskReadBps diskWriteBps netInBps netOutBps energyImpact powerW",
+      long: "stepSec pressurePct swapUsedBytes memUsedPct memStrain cpuUserPct cpuSystemPct gpuPct diskReadBps diskWriteBps netInBps netOutBps energyImpact powerW",
+      totals: "processes threads",
+    };
+    const PROC = "id pid name kind user memBytes cpuPct cpuTimeSec threads energy diskReadBps diskWriteBps netInBps netOutBps started", PROC_MAY = "model note startedBy children";
+    const drift = [];
+    Object.keys(FEED).forEach((k) => {
+      const want = FEED[k].split(" ").sort().join(" "), got = Object.keys(base[k] || {}).sort().join(" ");
+      if (want !== got) drift.push(k + ": sample has '" + got + "', DATA.md lists '" + want + "'");
+    });
+    const allProcs = []; (function walk(list) { (list || []).forEach((p) => { allProcs.push(p); walk(p.children); }); })(base.processes);
+    allProcs.forEach((p) => {
+      const keys = Object.keys(p), missing = PROC.split(" ").filter((k) => keys.indexOf(k) < 0), extra = keys.filter((k) => (PROC + " " + PROC_MAY).split(" ").indexOf(k) < 0);
+      if (missing.length || extra.length) drift.push(p.name + ": missing " + missing.join(",") + " extra " + extra.join(","));
+    });
+    const topKeys = Object.keys(base).sort().join(" ");
+    check("sample feed: every block and process row has the fields DATA.md lists, and no others",
+      drift.length === 0 && topKeys === "cpu disk energy gpu host live long memory network processes strain time totals", drift.concat([topKeys]).join("; "));
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));
