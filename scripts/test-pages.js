@@ -905,6 +905,13 @@ function gapSnapshot(base, real, gap) {
     }
     check("pages: no page throws when a block, a field or a chart series is missing, or there are no processes", broke.length === 0, broke.join("; "));
 
+    /* ---------- window.html?range=12h opens on 12 hours (previews and screenshots) ---------- */
+    await page.goto(url("window.html") + "&range=12h");
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    const asked = await page.evaluate(() => ({ on: document.querySelector("#range button.on").dataset.r, axis: document.getElementById("axis").textContent.slice(0, 4),
+      foot: document.getElementById("footR").textContent }));
+    check("window: ?range=12h opens on the 12-hour charts", asked.on === "12h" && asked.axis === "12 h" && /12 hours/.test(asked.foot), JSON.stringify(asked));
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));

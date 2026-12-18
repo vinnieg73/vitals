@@ -644,6 +644,9 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
   }
   document.querySelectorAll("#range button").forEach(function (b) { b.addEventListener("click", function () { setRange(b.dataset.r); }); });
   V.setRange = setRange;
+  // window.html?range=12h opens on that range (for previews and screenshots in a browser; the app never sets it)
+  var askedRange = /[?&#]range=(5m|1h|12h)\b/.exec(location.search + location.hash);
+  if (askedRange) setRange(askedRange[1]);
   var rz = 0;
   addEventListener("resize", function () {
     if (rz) return;
