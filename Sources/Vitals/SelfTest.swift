@@ -8,7 +8,8 @@ import ServiceManagement
 enum SelfTest {
     private static var failures = 0
 
-    private static func check(_ name: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
+    /// Not private: the checks in SelfTest+Sampling / +Shell / +Icon.swift use it too.
+    static func check(_ name: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
         if !ok { failures += 1 }
         print("\(ok ? "PASS" : "FAIL")  \(name)\(ok ? "" : "  (\(detail()))")")
         fflush(stdout)
@@ -30,9 +31,12 @@ enum SelfTest {
         sessionModels()
         longHistory()
         savedHistory()
+        samplingChecks()   // SelfTest+Sampling.swift
+        shellChecks()      // SelfTest+Shell.swift
         kicks()
         sampler()
         icon()   // last: it makes a real status bar button, and AppKit then naps the timers the checks above wait on
+        iconChecks()       // SelfTest+Icon.swift (after icon(), for the same reason)
         print(failures == 0 ? "selftest: all passed" : "selftest: \(failures) failed")
         exit(failures == 0 ? 0 : 1)
     }
