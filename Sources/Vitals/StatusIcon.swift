@@ -236,20 +236,19 @@ enum StatusIcon {
     /// Draws `state` for the button's current appearance (call again when that changes: a non-template
     /// image's colors are fixed when it's made).
     static func apply(_ state: State, to button: NSStatusBarButton) {
-        let appearance = button.effectiveAppearance
         var tip = "Vitals: CPU \(state.cpu)%, GPU \(state.gpu)%, memory \(state.ram)% used"
         let strained = Area.allCases.filter { state.level($0) > .ok }
         if !strained.isEmpty {
             tip += " — " + strained.map { "\($0.name) \(state.level($0) == .critical ? "critical" : "strained")" }
                 .joined(separator: ", ")
         }
-        if let area = state.takeover {
-            button.image = symbol(area, critical: state.level(area) == .critical)
-        } else {
-            button.image = dials(state, appearance: appearance)
-        }
-        button.title = ""
-        button.imagePosition = .imageOnly
+        // A takeover picture is drawn once and kept (`takeoverPicture`): while it shows, needles moving behind it
+        // change only the tooltip, and the menu bar isn't given a new image to draw (DISK LOW can last for days).
+        let image = state.takeover.map { takeoverPicture($0, critical: state.level($0) == .critical) }
+            ?? dials(state, appearance: button.effectiveAppearance)
+        if button.image !== image { button.image = image }
+        if !button.title.isEmpty { button.title = "" }
+        if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
         // Setting the tooltip hides one that's showing: only when the words change.
         if button.toolTip != tip { button.toolTip = tip }
         if button.accessibilityLabel() != tip { button.setAccessibilityLabel(tip) }
@@ -338,6 +337,19 @@ enum StatusIcon {
         }
         return out
     }()
+
+    /// The four takeover pictures (heat and disk, strained and critical), each drawn once. Their colors and words are
+    /// fixed, so one picture serves a light and a dark menu bar and every needle position behind it.
+    private static let takeovers: [Area: (warn: NSImage, critical: NSImage)] = {
+        var out: [Area: (warn: NSImage, critical: NSImage)] = [:]
+        for area in [Area.heat, .disk] { out[area] = (symbol(area, critical: false), symbol(area, critical: true)) }
+        return out
+    }()
+
+    static func takeoverPicture(_ area: Area, critical: Bool) -> NSImage {
+        guard let pair = takeovers[area] else { return symbol(area, critical: critical) }
+        return critical ? pair.critical : pair.warn
+    }
 
     /// The heat / disk takeover: the area's SF Symbol with its two words to the right, all amber (red when
     /// critical). The colors are fixed, so it looks the same on a light and a dark menu bar. The same size as the

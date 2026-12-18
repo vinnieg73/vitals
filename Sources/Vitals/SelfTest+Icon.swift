@@ -6,6 +6,26 @@ import Foundation
 extension SelfTest {
     static func iconChecks() {
         judgeEdges()
+        takeoverRedraws()
+    }
+
+    /// A takeover picture never changes while it shows, so needles moving behind it don't hand the menu bar a new
+    /// image: only the tooltip follows them.
+    private static func takeoverRedraws() {
+        let button = NSStatusBarButton(frame: NSRect(x: 0, y: 0, width: 100, height: 24))
+        StatusIcon.apply(StatusIcon.State(cpu: 38, gpu: 10, ram: 80, levels: [.disk: .warn]), to: button)
+        let first = button.image, firstTip = button.toolTip
+        StatusIcon.apply(StatusIcon.State(cpu: 70, gpu: 40, ram: 85, levels: [.disk: .warn]), to: button)
+        check("icon: while DISK LOW shows, moving needles keep the same picture and change only the tooltip",
+              first != nil && button.image === first && button.toolTip != firstTip && button.toolTip?.contains("CPU 70%") == true,
+              "same picture \(button.image === first), tooltip \(button.toolTip ?? "nil")")
+        StatusIcon.apply(StatusIcon.State(cpu: 70, gpu: 40, ram: 85, levels: [.disk: .critical]), to: button)
+        let full = button.image
+        StatusIcon.apply(StatusIcon.State(cpu: 70, gpu: 40, ram: 85), to: button)
+        let dials = button.image
+        StatusIcon.apply(StatusIcon.State(cpu: 70, gpu: 40, ram: 85, levels: [.disk: .warn]), to: button)
+        check("icon: DISK FULL, the dials and DISK LOW again each get their own picture",
+              full !== first && dials !== full && dials !== first && button.image === first && button.image?.isTemplate == false && dials?.isTemplate == true)
     }
 
     /// The judge's verdicts at the edges: across a sleep, with the clock set back, with numbers missing or not
