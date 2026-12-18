@@ -958,6 +958,24 @@ function gapSnapshot(base, real, gap) {
     check("window: the hover time hides the axis labels under it, sits on their line, and they all come back",
       axisLook.every((a) => a.time && a.hit.length === 0 && a.shown < a.all && a.baseline < 0.5) && axisOff.time === null && axisOff.shown === axisOff.all, JSON.stringify(axisLook.concat([axisOff])));
 
+    /* ---------- window: ⌘⌫ in the search field deletes text, not a process; Tab stays on the Quit sheet ---------- */
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    await page.click('tr[data-id="pid:733"]');   // Messages: the user's own, so it can be quit
+    await page.keyboard.press("Meta+f");
+    await page.keyboard.type("mess");
+    await page.keyboard.press("Meta+Backspace");
+    const inField = await page.evaluate(() => ({ sheet: !document.getElementById("veil").hidden }));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Meta+Backspace");   // from the list it asks
+    const askedQuit = await page.evaluate(() => ({ sheet: !document.getElementById("veil").hidden, focus: document.activeElement.id }));
+    const tabs = [];
+    for (let i = 0; i < 3; i++) { await page.keyboard.press("Tab"); tabs.push(await page.evaluate(() => document.activeElement.id)); }
+    await page.keyboard.press("Escape");
+    const closed = await page.evaluate(() => document.getElementById("veil").hidden);
+    check("window: ⌘⌫ in the search field never asks to quit; from the list it does, and Tab stays on the sheet's buttons",
+      !inField.sheet && askedQuit.sheet && askedQuit.focus === "qYes" && tabs.join() === "qNo,qYes,qNo" && closed, JSON.stringify([inField, askedQuit, tabs, closed]));
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));

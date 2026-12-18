@@ -576,13 +576,18 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
 
   /* keyboard */
   document.addEventListener("keydown", function (e) {
-    if (!$("veil").hidden) { if (e.key === "Escape") closeSheet(); return; }
+    if (!$("veil").hidden) {
+      if (e.key === "Escape") closeSheet();
+      // Tab stays on the sheet's two buttons instead of wandering to the page behind it
+      else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === $("qYes") ? $("qNo") : $("qYes")).focus(); }
+      return;
+    }
     var cmd = e.metaKey, inSearch = document.activeElement === $("q");
     if (cmd && e.key.toLowerCase() === "f") { e.preventDefault(); $("q").focus(); $("q").select(); return; }
     if (cmd && (e.key === "1" || e.key === "2" || e.key === "3")) {
       e.preventDefault(); sortK = { 1: "memBytes", 2: "cpuPct", 3: "energy" }[e.key]; sortDir = -1; renderHead(); renderTable(); return;
     }
-    if (cmd && e.key === "Backspace") { e.preventDefault(); askQuit(); return; }
+    if (cmd && e.key === "Backspace" && !inSearch) { e.preventDefault(); askQuit(); return; }   // in the search field ⌘⌫ deletes the text
     if (cmd && (e.key === "?" || e.key === "/")) { e.preventDefault(); V.post("openHelp"); return; }
     if (inSearch && e.key === "Escape") { $("q").value = ""; query = ""; $("q").blur(); renderTable(); if (selected) showRow(selected, "center"); return; }
     if (inSearch && e.key === "Enter") {
