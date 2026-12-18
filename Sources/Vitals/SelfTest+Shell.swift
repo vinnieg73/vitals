@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Foundation
 import ServiceManagement
 
@@ -66,5 +67,24 @@ extension SelfTest {
               && !PageBridge.trusted(isMainFrame: false, url: URL(fileURLWithPath: "/tmp/window.html"))
               && !PageBridge.trusted(isMainFrame: true, url: URL(string: "https://example.com/"))
               && !PageBridge.trusted(isMainFrame: true, url: nil))
+
+        let screen = NSRect(x: 1440, y: 0, width: 1920, height: 1055)
+        let big = AppDelegate.centred(NSSize(width: 1280, height: 908), in: screen)
+        check("window: the first open is centred on the screen asked for", big == NSRect(x: 1760, y: 74, width: 1280, height: 908), "\(big)")
+        let small = AppDelegate.centred(NSSize(width: 1280, height: 908), in: NSRect(x: 0, y: 0, width: 1440, height: 875))
+        check("window: ...and no bigger than that screen", small == NSRect(x: 80, y: 0, width: 1280, height: 875), "\(small)")
+
+        // An odd shortcut nobody uses (⌃⌥⇧⌘F18): one holder lets go, and the one that was refused gets it on a retry.
+        let mods = UInt32(cmdKey | optionKey | controlKey | shiftKey)
+        var first: Hotkey? = Hotkey(keyCode: UInt32(kVK_F18), modifiers: mods) {}
+        let second = Hotkey(keyCode: UInt32(kVK_F18), modifiers: mods) {}
+        let refused = first?.registered == true && !second.registered
+        second.retry()
+        let stillRefused = !second.registered
+        withExtendedLifetime(first) {}   // the first holds it until here...
+        first = nil                      // ...and lets go
+        second.retry()
+        check("hotkey: a shortcut another app held is taken once it lets go (the menu tries again)",
+              refused && stillRefused && second.registered, "refused \(refused), still \(stillRefused), now \(second.registered)")
     }
 }

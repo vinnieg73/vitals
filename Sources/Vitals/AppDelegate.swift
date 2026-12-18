@@ -109,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// copy does this: a test build run from somewhere else never registers itself.
     private static let loginOffKey = "loginTurnedOffByUser"
     private func keepLoginItemOn() {
-        guard Bundle.main.bundlePath == "/Applications/Vitals.app" else { return }
+        guard Self.isInstalledCopy else { return }
         let off = UserDefaults.standard.bool(forKey: Self.loginOffKey)
         guard Self.shouldRegisterLogin(SMAppService.mainApp.status, turnedOffByUser: off) else { return }
         try? SMAppService.mainApp.register()
@@ -432,8 +432,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             w.delegate = self
             w.contentView = web
             w.collectionBehavior = [.fullScreenPrimary, .managed]
-            if !w.setFrameUsingName("VitalsMain") { w.center() }
-            w.setFrameAutosaveName("VitalsMain")
+            place(w, autosave: "VitalsMain")
             window = w
             windowWeb = web
         }
@@ -441,6 +440,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
         updateLive()
+    }
+
+    /// Where a window opens: where it was last (its size and place are saved under `autosave`), unless that's on
+    /// a display that's no longer there; the first time, centred on the screen the mouse is on (the one he clicked
+    /// the menu bar on or is working on), no bigger than that screen.
+    private func place(_ w: NSWindow, autosave: String) {
+        let restored = w.setFrameUsingName(autosave)
+        if !restored || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(w.frame) }) {
+            let mouse = NSEvent.mouseLocation
+            if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
+                w.setFrame(Self.centred(w.frame.size, in: screen.visibleFrame), display: false)
+            } else {
+                w.center()
+            }
+        }
+        w.setFrameAutosaveName(autosave)
+    }
+
+    /// A frame of `size`, shrunk to fit `area` if need be, centred in it.
+    nonisolated static func centred(_ size: NSSize, in area: NSRect) -> NSRect {
+        let w = min(size.width, area.width), h = min(size.height, area.height)
+        return NSRect(x: (area.midX - w / 2).rounded(), y: (area.midY - h / 2).rounded(), width: w, height: h)
     }
 
     /// Hidden windows get no updates; when one comes back into view it gets the latest numbers at once.
@@ -505,8 +526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             w.isReleasedWhenClosed = false
             w.delegate = self
             w.contentView = web
-            if !w.setFrameUsingName("VitalsHelp") { w.center() }
-            w.setFrameAutosaveName("VitalsHelp")
+            place(w, autosave: "VitalsHelp")
             helpWindow = w
             helpWeb = web
             pendingHelpSection = section
@@ -607,11 +627,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         app.addItem(withTitle: "About Vitals", action: #selector(showAbout), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Open Vitals", action: #selector(openWindow), keyEquivalent: "o")
-        app.addItem(withTitle: "Vitals Help", action: #selector(showHelp), keyEquivalent: "?")
         app.addItem(.separator())
         app.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Vitals", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let others = app.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        others.keyEquivalentModifierMask = [.command, .option]
+        app.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        app.addItem(.separator())
         app.addItem(withTitle: "Quit Vitals", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
 
@@ -630,7 +653,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let winItem = NSMenuItem(); main.addItem(winItem)
         let win = NSMenu(title: "Window")
         win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        win.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        win.addItem(.separator())
+        win.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         winItem.submenu = win
         NSApp.windowsMenu = win
 
@@ -647,6 +673,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     private func statusMenu() -> NSMenu {
         let m = NSMenu()
         // Shows the global hotkey (⌘O only works while Vitals is active), or says another app or macOS has it.
+        hotkey?.retry()   // the app that had it may have let go (or quit) since launch
         let byApp = hotkey?.registered != true
         let bySystem = !byApp && hotkey?.takenBySystem == true
         let shortcut = !byApp && !bySystem
@@ -668,9 +695,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             let (title, state) = Self.loginItem(SMAppService.mainApp.status)
             item.title = title
             item.state = state
+            // Only the installed copy goes in Login Items: a test build ticking it would add a second Vitals there.
+            return Self.isInstalledCopy
         }
         return true
     }
+
+    /// Run from /Applications/Vitals.app: the copy that opens at login and keeps the history file.
+    static var isInstalledCopy: Bool { Bundle.main.bundlePath == "/Applications/Vitals.app" }
 
     /// "Open at Login" as the menu shows it. Turned on but not yet allowed in System Settings shows as a dash.
     nonisolated static func loginItem(_ status: SMAppService.Status) -> (String, NSControl.StateValue) {
@@ -693,6 +725,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems(); return }
             let alert = NSAlert(error: error)
             alert.messageText = "Couldn't change Open at Login"
+            NSApp.activate()   // he just chose it from the menu: in front, not behind the app he was in
             alert.runModal()
             return
         }
