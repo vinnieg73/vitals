@@ -122,7 +122,7 @@ extension SelfTest {
             if let freePct { block["freeBytes"] = freePct * gib }
             return d.state(from: ["disk": block], now: t0 + t).level(.disk)
         }
-        let walk: [(Double?, Severity)] = [(50, .ok), (nil, .ok), (9, .warn), (nil, .warn), (.nan, .warn), (11, .warn), (13, .ok),
+        let walk: [(Double?, Severity)] = [(50, .ok), (nil, .ok), (9, .warn), (nil, .warn), (Double.nan, .warn), (11, .warn), (13, .ok),
                                            (2, .critical), (nil, .critical), (3.5, .critical), (4.5, .warn), (12.5, .ok)]
         let got = walk.map { disk($0.0) }
         check("judge: disk space not known keeps the last verdict; in under 10% / 3% free, out at 12% / 4%",
