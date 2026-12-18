@@ -494,6 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// The standard About panel, reading "Version 1.0": the version from the bundle (Support/Info.plist), without
     /// the build number macOS would add in brackets.
     @objc private func showAbout() {
+        NSApp.activate()   // he just asked for it (maybe from the menu bar, with another app in front): not behind that app
         NSApp.orderFrontStandardAboutPanel(options: Self.aboutOptions(Bundle.main.infoDictionary ?? [:]))
     }
 
@@ -677,6 +678,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let byApp = hotkey?.registered != true
         let bySystem = !byApp && hotkey?.takenBySystem == true
         let shortcut = !byApp && !bySystem
+        // About first, as in an app's own menu: with no window open, this is the only way to it (and to the version).
+        m.addItem(withTitle: "About Vitals", action: #selector(showAbout), keyEquivalent: "").target = self
+        m.addItem(.separator())
         let open = m.addItem(withTitle: "Open Vitals", action: #selector(openWindow), keyEquivalent: shortcut ? "v" : "")
         if shortcut { open.keyEquivalentModifierMask = [.control, .option, .command] }
         open.target = self

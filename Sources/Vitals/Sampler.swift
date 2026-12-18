@@ -324,8 +324,9 @@ final class Sampler: @unchecked Sendable {
 
     /// Seconds on a clock that keeps counting while the Mac sleeps and never jumps when the date or time is changed
     /// (by hand, or macOS correcting it). Rates, gaps and "once a minute" go by this; the snapshot's time, "today"
-    /// and the long charts' minutes go by the date.
-    static func clock() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1e9 }
+    /// and the long charts' minutes go by the date. CLOCK_MONOTONIC_RAW is mach_continuous_time: it counts time
+    /// asleep (CLOCK_UPTIME_RAW doesn't) and, unlike CLOCK_MONOTONIC, isn't nudged when macOS corrects the clock.
+    static func clock() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
 
     /// Per second from two readings of a counter `dt` seconds apart. Null when it went down: a counter that started
     /// over (a network interface or a drive that went away and came back) would otherwise wrap round to an absurd

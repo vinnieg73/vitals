@@ -33,7 +33,9 @@ final class PageBridge: NSObject, WKScriptMessageHandler {
         guard let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
         MainActor.assumeIsolated {
             // Only the app's own pages, never a frame inside one or anything loaded from elsewhere.
-            guard Self.trusted(isMainFrame: message.frameInfo.isMainFrame, url: message.frameInfo.request.url) else { return }
+            // (The frame's own address, or the view's when the frame reports none: a main frame is the view's page.)
+            let frame = message.frameInfo
+            guard Self.trusted(isMainFrame: frame.isMainFrame, url: frame.request.url ?? message.webView?.url) else { return }
             guard let target else { return }
             switch action {
             case "openWindow": target.openWindow()
