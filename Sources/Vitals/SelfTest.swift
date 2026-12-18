@@ -8,7 +8,8 @@ import ServiceManagement
 enum SelfTest {
     private static var failures = 0
 
-    private static func check(_ name: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
+    /// Not private: the checks in SelfTest+Sampling / +Shell / +Icon.swift use it too.
+    static func check(_ name: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
         if !ok { failures += 1 }
         print("\(ok ? "PASS" : "FAIL")  \(name)\(ok ? "" : "  (\(detail()))")")
         fflush(stdout)
@@ -30,9 +31,12 @@ enum SelfTest {
         sessionModels()
         longHistory()
         savedHistory()
+        samplingChecks()   // SelfTest+Sampling.swift
+        shellChecks()      // SelfTest+Shell.swift
         kicks()
         sampler()
         icon()   // last: it makes a real status bar button, and AppKit then naps the timers the checks above wait on
+        iconChecks()       // SelfTest+Icon.swift (after icon(), for the same reason)
         print(failures == 0 ? "selftest: all passed" : "selftest: \(failures) failed")
         exit(failures == 0 ? 0 : 1)
     }
@@ -295,7 +299,7 @@ enum SelfTest {
               widths.allSatisfy { $0 == widths[0] } && ceil(widths[0]) == fixed, "fixed \(fixed), widths \(widths)")
         check("icon: the button has no title (the takeover's words are part of its picture)", titles.allSatisfy { $0.isEmpty }, "\(titles)")
         check("icon: every state has a tooltip, also read out as its accessibility label; heat and disk are named in it",
-              tips.allSatisfy { $0.hasPrefix("Vitals: CPU ") } && tips[8].hasSuffix("heat strained") && tips[11].hasSuffix("disk space critical"), "\(tips)")
+              tips.allSatisfy { $0.hasPrefix("Vitals: CPU ") } && tips[8].hasSuffix(" — Mac hot") && tips[11].hasSuffix(" — disk almost full"), "\(tips)")
     }
 
     /// Quit only ever reaches the process the sheet asked about; Open at Login shows "needs approval";

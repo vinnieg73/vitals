@@ -7,34 +7,38 @@
 <link rel="stylesheet" href="app.css">
 <style>
 body{background:var(--menu);padding:6px;font-size:13px;overflow:hidden;min-width:340px}
-.w{color:var(--warn)!important}
-.c{color:var(--crit)!important}
-.pscope{border-radius:8px;background:var(--scope);box-shadow:inset 0 0 0 .5px var(--line)}
+.pscope{border-radius:8px;background:var(--scope);box-shadow:inset 0 0 0 .5px var(--line);overflow:hidden}
 .pch{display:grid;grid-template-columns:minmax(0,1fr) 128px;height:52px;border-top:1px solid var(--line-2)}
 .pch:first-child{border-top:0}
 .pch .plot{position:relative;min-width:0}
 .pch .lab{position:absolute;left:8px;top:5px;font-size:10.5px;font-weight:600;color:var(--ink-2);z-index:2;text-shadow:0 0 3px var(--scope),0 0 3px var(--scope)}
-.pch .pr{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;padding-right:10px;gap:3px;min-width:0}
+/* The right-hand column: the big number, then up to two lines, centered in the 52 px row. Every line has a fixed
+   height (17 / 15 / 13 px, 2 px apart), so three lines take 47 px and keep 2.5 px from the row's dividers whatever
+   the font; with the font's own line heights the third line touched the divider below. */
+.pch .pr{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;padding-right:10px;gap:2px;min-width:0}
 .pch .pr b{font-size:17px;font-weight:600;letter-spacing:-.03em;line-height:1;white-space:nowrap}
 .pch .pr b small{font-size:11px;font-weight:500;color:var(--ink-3);margin-left:1px;letter-spacing:0}
 .pch .pr b.w small{color:var(--warn)}.pch .pr b.c small{color:var(--crit)}
-.pch .pr span{font-size:11px;color:var(--ink-3);white-space:nowrap}
-.pch .pr .r2{font-size:12.5px;font-weight:600;letter-spacing:-.01em;color:var(--ink);display:flex;align-items:baseline;gap:4px}
+.pch .pr span{font-size:11px;line-height:13px;color:var(--ink-3);white-space:nowrap}
+.pch .pr .r2{font-size:12.5px;line-height:15px;font-weight:600;letter-spacing:-.01em;color:var(--ink);display:flex;align-items:baseline;gap:4px}
 .pch .pr .r2 small{font-size:10.5px;font-weight:500;color:var(--ink-3)}
+.pch .pr .r2 i,.pch .pr .r2 small{line-height:10px}
 .pch .pr .r2 i{font-style:normal;font-size:7.5px;color:var(--ink-3)}
 .paxis{position:relative;height:18px;font-size:10px;color:var(--ink-3);margin-right:128px}
 .paxis span{position:absolute;top:3px}
 .paxis span.l{left:8px}
 .paxis span.r{right:0;transform:translateX(50%)}
-.sec{padding:9px 10px 4px;font-size:11.5px;font-weight:600;color:var(--ink-3)}
-.top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:3px 10px 4px}
+/* Below the charts every line has a fixed height too, so the drop-down is 601 px with the sample feed in any font
+   (the Mac's own and the test browser's used to differ by a pixel). */
+.sec{padding:9px 10px 4px;font-size:11.5px;line-height:13px;font-weight:600;color:var(--ink-3)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:3px 10px 4px;line-height:16px}
 .top .tn{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;overflow:hidden}
 .top .tn span{overflow:hidden;text-overflow:ellipsis}
-.top .tn .by{flex-shrink:3;font-size:11px;color:var(--ink-3)}
+.top .tn .by{flex-shrink:3;min-width:3em;font-size:11px;color:var(--ink-3)}
 .top .tb2{grid-column:1 / -1;height:3px;border-radius:2px;background:var(--track);margin-top:4px;overflow:hidden}
 .top .tb2 i{display:block;height:100%;background:var(--g2)}
 hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
-.mi{display:flex;justify-content:space-between;padding:4px 10px;border-radius:6px;cursor:default}
+.mi{display:flex;justify-content:space-between;padding:4px 10px;line-height:16px;border-radius:6px;cursor:default}
 .mi:hover{background:var(--sel-strong)}
 .mi kbd{font:inherit;color:var(--ink-3)}
 </style>
@@ -54,9 +58,9 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
 <div class="sec">Memory by app</div>
 <div id="top5"></div>
 <hr>
-<div class="mi" data-post="openWindow"><span>Open Vitals</span><kbd>⌘O</kbd></div>
-<div class="mi" data-post="openHelp"><span>Help…</span><kbd>⌘?</kbd></div>
-<div class="mi" data-post="quitApp"><span>Quit Vitals</span><kbd>⌘Q</kbd></div>
+<div class="mi" role="button" data-post="openWindow"><span>Open Vitals</span><kbd>⌘O</kbd></div>
+<div class="mi" role="button" data-post="openHelp"><span>Help…</span><kbd>⌘?</kbd></div>
+<div class="mi" role="button" data-post="quitApp"><span>Quit Vitals</span><kbd>⌘Q</kbd></div>
 
 <script src="app.js"></script>
 <script>
@@ -92,7 +96,7 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
   }
   var SWAP_STEPS = [[99.95 * V.GiB, 0], [9.995 * V.GiB, 1], [0, 2]];   // "116 / 117 GB", "11.2 / 12.0 GB", "6.47 / 8.00 GB"
   var CPU_STEPS = [[99.95, 0], [0, 1]];                                 // "User 100 · Sys 0", "User 22.4 · Sys 11.1"
-  function set(id, html) { var el = $(id); if (el.innerHTML !== html) el.innerHTML = html; }
+  function set(id, html) { V.html($(id), html); }
   function top5(s) {
     return V.items(s).map(function (it) { return { name: it.name, by: it.by, bytes: it.memBytes, sessions: it.sessions }; })
       .sort(function (a, b) { return (b.bytes || 0) - (a.bytes || 0); }).slice(0, 5);
@@ -100,28 +104,27 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
 
   V.onUpdate(function (s) {
     var m = s.memory || {}, c = s.cpu || {}, g = s.gpu || {}, d = s.disk || {}, n = s.network || {}, e = s.energy || {}, h = s.host || {};
-    var L = V.liveOf(s), ms = V.memState(s);
+    var L = V.liveOf(s), ms = V.memState(s), N = V.current(s, L);
     var MS = V.memSev(s, L);
     var data = { mem: [L.memUsedPct], cpu: [L.cpuSystemPct, L.cpuUserPct], gpu: [L.gpuPct], disk: [L.diskReadBps, L.diskWriteBps],
-      net: [L.netInBps, L.netOutBps], energy: [V.useWatts(s, L) ? L.powerW : L.energyImpact] };
+      net: [L.netInBps, L.netOutBps], energy: [N.watts ? L.powerW : L.energyImpact] };
+    // every size is read before any chart is drawn, so drawing one doesn't make the next read lay the page out again
+    ROWS.forEach(function (r) { r.strip.size(r.plot.clientWidth, r.plot.clientHeight); });
     ROWS.forEach(function (r) {
       // only the Memory chart is colored by strain: its end dot by the verdict now, its line by each point's level
       var pts = data[r.id], mem = r.id === "mem";
-      r.strip.size(r.plot.clientWidth, r.plot.clientHeight);
       r.strip.draw(pts[0], pts[1], mem && ms !== "ok" ? ms : "", mem ? MS : null);
     });
 
-    var user = V.now(c.userPct, L.cpuUserPct), sys = V.now(c.systemPct, L.cpuSystemPct);
-    var tot = isNum(c.totalPct) ? c.totalPct : isNum(user) && isNum(sys) ? user + sys : null;
-    var cd = pairDecimals(user, sys, CPU_STEPS);
-    set("r-cpu", "<b>" + F.pct(tot) + "<small>%</small></b><span>User " + F.pct(user, cd) + " · Sys " + F.pct(sys, cd) + "</span>");
+    var cd = pairDecimals(N.user, N.sys, CPU_STEPS);
+    set("r-cpu", "<b>" + F.pct(N.cpu) + "<small>%</small></b><span>User " + F.pct(N.user, cd) + " · Sys " + F.pct(N.sys, cd) + "</span>");
     // like the Memory row: the GPU's memory in use, then its cores. (Its pixels / shapes halves nearly always match
     // the big number, so they're in the window and Help, not here.)
     set("r-gpu", "<b>" + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></b>" + (isNum(g.memBytes) ? "<span>Memory " + F.gb(g.memBytes, 1) + " GB</span>" : "") +
       (h.gpuCores ? "<span>" + h.gpuCores + " cores</span>" : ""));
-    var mc = ms === "crit" ? "c" : ms === "warn" ? "w" : "";
+    var mc = V.sevCls(ms);
     var sc = V.swapCls(s), sd = pairDecimals(m.swapUsedBytes, m.swapTotalBytes, SWAP_STEPS);
-    set("r-mem", '<b class="' + mc + '">' + F.pct(V.now(m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null, L.memUsedPct)) + "<small>% used</small></b>" +
+    set("r-mem", '<b class="' + mc + '">' + F.pct(N.memUsed) + "<small>% used</small></b>" +
       "<span>RAM " + F.gb(m.usedBytes, 1) + " / " + F.gb(m.totalBytes, 0) + " GB</span>" +
       '<span class="' + sc + '">Swap ' + F.gb(m.swapUsedBytes, sd) + " / " + F.gb(m.swapTotalBytes, sd) + " GB</span>");
     // under the two speeds: free space, as the window's Disk row says it, in the app's own color for the disk
@@ -134,8 +137,7 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
     // the label rides on the big number ("W for Mac": what runs the Mac itself; like Memory's "% used"), then the fan (only where it can be
     // read; "off" when it isn't spinning), then while plugged in what goes into the battery ("To battery 54 W";
     // "Battery full" / "Not charging" at 0). The big number is what runs the Mac. No battery line: macOS's own menu bar icon already shows it.
-    var useW = V.useWatts(s, L), pw = useW ? V.now(e.watts, L.powerW) : V.now(e.impact, L.energyImpact);
-    set("r-energy", "<b>" + (isNum(pw) ? pw.toFixed(1) : "–") + "<small>" + (useW ? " W for Mac" : " score") + "</small></b>" +
+    set("r-energy", "<b>" + (isNum(N.power) ? N.power.toFixed(1) : "–") + "<small>" + (N.watts ? " W for Mac" : " score") + "</small></b>" +
       (isNum(e.fanRPM) ? "<span>Fan " + (e.fanRPM > 0 ? F.int(e.fanRPM) + " rpm" : "off") + "</span>" : "") +
       (e.pluggedIn && isNum(e.batteryW) ? "<span>" + (e.batteryW > 0.5 ? "To battery " + Math.round(e.batteryW) + " W" : e.fullyCharged ? "Battery full" : "Not charging") + "</span>" : ""));
 
@@ -143,8 +145,9 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
     set("top5", top5(s).map(function (t) {
       var dots = t.sessions && t.sessions.length ? '<span class="dots">' + t.sessions.map(function (k) { return '<i class="mdot m-' + F.esc(k.model || "") + '"></i>'; }).join("") + "</span>" : "";
       // a loose process says who started it ("Claude Code · folder", or an app), in gray after its name
-      var by = t.by ? '<span class="by">' + F.esc(t.by) + "</span>" : "";
-      return '<div class="top"><span class="tn"><span>' + F.esc(t.name) + "</span>" + dots + by + "</span><span>" + F.mem(t.bytes) +
+      var by = t.by ? '<span class="by" dir="auto">' + F.esc(t.by) + "</span>" : "";
+      // dir="auto": a right-to-left name keeps its own reading order and its "…" at its own end
+      return '<div class="top"><span class="tn"><span dir="auto">' + F.esc(t.name) + "</span>" + dots + by + "</span><span>" + F.mem(t.bytes) +
         '</span><span class="tb2"><i style="width:' + Math.min(100, (t.bytes || 0) / tot5 * 100).toFixed(1) + '%"></i></span></div>';
     }).join(""));
   });

@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     private var lastWindowOpen = false
     private var appearanceWatch: NSKeyValueObservation?
     private var barLook: NSAppearance.Name?
+    private var lastPageReload = Date.distantPast
 
     /// Light or dark, as the status item's button sees the menu bar.
     private static func look(_ b: NSStatusBarButton) -> NSAppearance.Name? {
@@ -108,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// copy does this: a test build run from somewhere else never registers itself.
     private static let loginOffKey = "loginTurnedOffByUser"
     private func keepLoginItemOn() {
-        guard Bundle.main.bundlePath == "/Applications/Vitals.app" else { return }
+        guard Self.isInstalledCopy else { return }
         let off = UserDefaults.standard.bool(forKey: Self.loginOffKey)
         guard Self.shouldRegisterLogin(SMAppService.mainApp.status, turnedOffByUser: off) else { return }
         try? SMAppService.mainApp.register()
@@ -119,6 +120,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// done, and `requiresApproval` means he's been asked already (macOS shows it as waiting): leave it, never nag.
     nonisolated static func shouldRegisterLogin(_ status: SMAppService.Status, turnedOffByUser: Bool) -> Bool {
         (status == .notRegistered || status == .notFound) && !turnedOffByUser
+    }
+
+    /// `--login-status`: the status as one word, the case's own name.
+    nonisolated static func loginStatusName(_ status: SMAppService.Status) -> String {
+        switch status {
+        case .notRegistered: return "notRegistered"
+        case .enabled: return "enabled"
+        case .requiresApproval: return "requiresApproval"
+        case .notFound: return "notFound"
+        @unknown default: return "unknown (\(status.rawValue))"
+        }
+    }
+
+    /// The pid of a Vitals already in the menu bar for this user that this launch should leave the job to, if any:
+    /// two would put two icons in the menu bar and both keep the history file. Command-line runs (--render, --soak,
+    /// --selftest...) don't count, and of two copies only the newer one steps aside, so two started at the same
+    /// moment can't both quit.
+    static func olderCopy() -> pid_t? {
+        guard let id = Bundle.main.bundleIdentifier else { return nil }
+        let me = getpid(), myStart = ProcessSampler.startTime(me)
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).map(\.processIdentifier).first { pid in
+            pid > 0 && pid != me && handsOver(to: pid, args: ProcessSampler.argv(pid), started: ProcessSampler.startTime(pid),
+                                              me: me, myStart: myStart)
+        }
+    }
+
+    /// Whether this copy (`me`, started at `myStart`) should leave the menu bar to the copy `pid`.
+    nonisolated static func handsOver(to pid: pid_t, args: [String]?, started: UInt64?, me: pid_t, myStart: UInt64?) -> Bool {
+        guard pid != me, let args, Flags.isMenuBarApp(args) else { return false }
+        guard let started, let myStart, started != myStart else { return pid < me }
+        return started < myStart
     }
 
     /// Screens asleep (also the lid shut with the Mac kept awake) or the screen locked: Vitals keeps sampling every
@@ -400,8 +432,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             w.delegate = self
             w.contentView = web
             w.collectionBehavior = [.fullScreenPrimary, .managed]
-            if !w.setFrameUsingName("VitalsMain") { w.center() }
-            w.setFrameAutosaveName("VitalsMain")
+            place(w, autosave: "VitalsMain")
             window = w
             windowWeb = web
         }
@@ -409,6 +440,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
         updateLive()
+    }
+
+    /// Where a window opens: where it was last (its size and place are saved under `autosave`), unless that's on
+    /// a display that's no longer there; the first time, centred on the screen the mouse is on (the one he clicked
+    /// the menu bar on or is working on), no bigger than that screen.
+    private func place(_ w: NSWindow, autosave: String) {
+        let restored = w.setFrameUsingName(autosave)
+        if !restored || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(w.frame) }) {
+            let mouse = NSEvent.mouseLocation
+            if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
+                w.setFrame(Self.centred(w.frame.size, in: screen.visibleFrame), display: false)
+            } else {
+                w.center()
+            }
+        }
+        w.setFrameAutosaveName(autosave)
+    }
+
+    /// A frame of `size`, shrunk to fit `area` if need be, centred in it.
+    nonisolated static func centred(_ size: NSSize, in area: NSRect) -> NSRect {
+        let w = min(size.width, area.width), h = min(size.height, area.height)
+        return NSRect(x: (area.midX - w / 2).rounded(), y: (area.midY - h / 2).rounded(), width: w, height: h)
     }
 
     /// Hidden windows get no updates; when one comes back into view it gets the latest numbers at once.
@@ -441,6 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// The standard About panel, reading "Version 1.0": the version from the bundle (Support/Info.plist), without
     /// the build number macOS would add in brackets.
     @objc private func showAbout() {
+        NSApp.activate()   // he just asked for it (maybe from the menu bar, with another app in front): not behind that app
         NSApp.orderFrontStandardAboutPanel(options: Self.aboutOptions(Bundle.main.infoDictionary ?? [:]))
     }
 
@@ -473,8 +527,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             w.isReleasedWhenClosed = false
             w.delegate = self
             w.contentView = web
-            if !w.setFrameUsingName("VitalsHelp") { w.center() }
-            w.setFrameAutosaveName("VitalsHelp")
+            place(w, autosave: "VitalsHelp")
             helpWindow = w
             helpWeb = web
             pendingHelpSection = section
@@ -524,20 +577,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         return ProcessSampler.startTime(pid) == started
     }
 
-    // Links: help.html opens the Help window, window.html the main window, web links the browser.
+    // Links: help.html opens the Help window, window.html the main window, a clicked web link the browser. Nothing
+    // else may take a view away from its page.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        guard let url = action.request.url else { return .allow }
+        guard let url = action.request.url else { return .cancel }
         if url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto" {
-            NSWorkspace.shared.open(url)
+            // Only a link he clicked: a page never sends him to the browser by itself.
+            if action.navigationType == .linkActivated { NSWorkspace.shared.open(url) }
             return .cancel
         }
-        guard url.isFileURL else { return .allow }
-        let own = webView === helpWeb ? "help.html" : webView === windowWeb ? "window.html" : webView === popoverWeb ? "popover.html" : nil
-        let page = url.lastPathComponent
-        if page == own || own == nil { return .allow }   // its own page (first load, #anchors, reload)
-        if page == "help.html" { openHelp(section: url.fragment); return .cancel }
-        if page == "window.html" { openWindow(); return .cancel }
+        if url.scheme == "about" { return .allow }   // an empty frame: nothing to load
+        guard url.isFileURL else { return .cancel }   // data:, javascript:, other apps' schemes
+        let own = page(of: webView).map { $0 + ".html" }
+        let file = url.lastPathComponent
+        if file == own || own == nil { return .allow }   // its own page (first load, #anchors, reload)
+        if file == "help.html" { openHelp(section: url.fragment); return .cancel }
+        if file == "window.html" { openWindow(); return .cancel }
         return .cancel
+    }
+
+    /// Which page a view shows ("window", "popover", "help"), or nil for one that isn't the app's.
+    private func page(of web: WKWebView) -> String? {
+        web === helpWeb ? "help" : web === windowWeb ? "window" : web === popoverWeb ? "popover" : nil
+    }
+
+    /// The page's web process ended (macOS reclaims it under memory pressure, or it crashed): load the page again
+    /// rather than leave a blank view until the window is reopened. The page says "ready" and gets the latest numbers.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // Not over and over: a page that kills its process as it loads would keep a core busy.
+        guard Date().timeIntervalSince(lastPageReload) > 10 else {
+            NSLog("Vitals: a page's web process ended again within 10 s; left blank until it's opened again")
+            return
+        }
+        lastPageReload = Date()
+        NSLog("Vitals: a page's web process ended; loading it again")
+        if let name = page(of: webView) {
+            webView.loadFileURL(Pages.url(name), allowingReadAccessTo: Pages.dir)
+        } else {
+            webView.reload()
+        }
     }
 
     // MARK: menus
@@ -550,11 +628,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         app.addItem(withTitle: "About Vitals", action: #selector(showAbout), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Open Vitals", action: #selector(openWindow), keyEquivalent: "o")
-        app.addItem(withTitle: "Vitals Help", action: #selector(showHelp), keyEquivalent: "?")
         app.addItem(.separator())
         app.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Vitals", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let others = app.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        others.keyEquivalentModifierMask = [.command, .option]
+        app.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        app.addItem(.separator())
         app.addItem(withTitle: "Quit Vitals", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
 
@@ -573,7 +654,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let winItem = NSMenuItem(); main.addItem(winItem)
         let win = NSMenu(title: "Window")
         win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        win.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        win.addItem(.separator())
+        win.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         winItem.submenu = win
         NSApp.windowsMenu = win
 
@@ -590,9 +674,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     private func statusMenu() -> NSMenu {
         let m = NSMenu()
         // Shows the global hotkey (⌘O only works while Vitals is active), or says another app or macOS has it.
+        hotkey?.retry()   // the app that had it may have let go (or quit) since launch
         let byApp = hotkey?.registered != true
         let bySystem = !byApp && hotkey?.takenBySystem == true
         let shortcut = !byApp && !bySystem
+        // About first, as in an app's own menu: with no window open, this is the only way to it (and to the version).
+        m.addItem(withTitle: "About Vitals", action: #selector(showAbout), keyEquivalent: "").target = self
+        m.addItem(.separator())
         let open = m.addItem(withTitle: "Open Vitals", action: #selector(openWindow), keyEquivalent: shortcut ? "v" : "")
         if shortcut { open.keyEquivalentModifierMask = [.control, .option, .command] }
         open.target = self
@@ -611,9 +699,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             let (title, state) = Self.loginItem(SMAppService.mainApp.status)
             item.title = title
             item.state = state
+            // Only the installed copy goes in Login Items: a test build ticking it would add a second Vitals there.
+            return Self.isInstalledCopy
         }
         return true
     }
+
+    /// Run from /Applications/Vitals.app: the copy that opens at login and keeps the history file.
+    static var isInstalledCopy: Bool { Bundle.main.bundlePath == "/Applications/Vitals.app" }
 
     /// "Open at Login" as the menu shows it. Turned on but not yet allowed in System Settings shows as a dash.
     nonisolated static func loginItem(_ status: SMAppService.Status) -> (String, NSControl.StateValue) {
@@ -636,6 +729,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems(); return }
             let alert = NSAlert(error: error)
             alert.messageText = "Couldn't change Open at Login"
+            NSApp.activate()   // he just chose it from the menu: in front, not behind the app he was in
             alert.runModal()
             return
         }

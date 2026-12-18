@@ -9,7 +9,8 @@ import Foundation
 /// The installed app keeps it across restarts: `save(to:)` writes a small versioned file (at most every 5 minutes,
 /// on quit and before sleep; the sampler decides when) and `load(from:now:)` reads it back at launch. The time
 /// Vitals wasn't running becomes empty minutes like any other stretch nobody sampled, so the charts show a gap.
-/// A file that is missing, from another version, damaged or older than 12 hours is ignored.
+/// A file that is missing, from another version, damaged or older than 12 hours is ignored (and written over at the
+/// next save), except one from a newer version, which is never written over (`isNewerFormat`).
 struct LongHistory {
     /// The saved file's format. Another number is ignored (the charts just start over).
     static let fileVersion = 1
@@ -105,6 +106,16 @@ struct LongHistory {
     static func load(from url: URL, now: Date = Date()) -> LongHistory? {
         guard let data = try? Data(contentsOf: url), data.count < 4_000_000 else { return nil }
         return LongHistory(saved: data, now: now)
+    }
+
+    private struct Head: Decodable { var version: Int }
+
+    /// The file at `url` was written by a newer Vitals, in a format this one can't read: the sampler then leaves it
+    /// alone (no load, no save) rather than write over it. A damaged file or an older format is not newer.
+    static func isNewerFormat(at url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url), data.count < 4_000_000,
+              let head = try? JSONDecoder().decode(Head.self, from: data) else { return false }
+        return head.version > fileVersion
     }
 
     /// Writes the file in one step (a temporary file, then a rename), so a crash can't leave half of one.

@@ -201,4 +201,8 @@ enum CPUTicks {
             (0..<states).map { UInt64(UInt32(bitPattern: info[c * states + $0])) }
         }
     }
+
+    /// Ticks between two readings of one counter. The kernel's counters are 32-bit and wrap round (a core's idle
+    /// count does after about 16 months up at 100 ticks a second): count across the wrap, not to 18 quintillion.
+    static func delta(_ now: UInt64, _ before: UInt64) -> UInt64 { (now &- before) & 0xFFFF_FFFF }
 }

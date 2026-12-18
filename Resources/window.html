@@ -8,8 +8,6 @@
 <style>
 html,body{height:100%}
 body{display:flex;flex-direction:column;overflow:hidden;min-width:1040px}
-.w{color:var(--warn)!important}
-.c{color:var(--crit)!important}
 
 /* ---- top row ---- */
 .top{height:46px;flex:none;display:flex;align-items:center;gap:16px;padding:0 14px 0 28px}
@@ -19,9 +17,11 @@ body{display:flex;flex-direction:column;overflow:hidden;min-width:1040px}
 .search svg{flex:none;color:var(--ink-3)}
 .search input{border:0;background:transparent;outline:0;flex:1;font:inherit;font-size:12.5px;color:var(--ink);min-width:0;-webkit-user-select:text;user-select:text}
 .search input::placeholder{color:var(--ink-3)}
+.search:focus-within{background:var(--page);box-shadow:inset 0 0 0 1px var(--ink-4),0 0 0 3px var(--sel-strong)}
 .seg{display:flex;gap:2px;padding:2px;border-radius:7px;background:var(--panel);box-shadow:inset 0 0 0 .5px var(--line);flex:none}
 .seg button{border:0;background:transparent;font:inherit;font-size:12px;color:var(--ink-2);height:24px;padding:0 10px;border-radius:5px;cursor:pointer}
-.seg button.on{background:var(--panel-2);color:var(--ink);font-weight:600;box-shadow:0 0 0 .5px var(--line)}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--raise);color:var(--ink);font-weight:600;box-shadow:0 0 0 .5px var(--line),0 1px 2px rgba(0,0,0,.1)}
 
 /* ---- strip charts ---- */
 .scope{margin:0 14px;border-radius:9px;background:var(--scope);box-shadow:inset 0 0 0 .5px var(--line),0 0 0 .5px var(--line-2);position:relative;flex:none}
@@ -62,7 +62,8 @@ body{display:flex;flex-direction:column;overflow:hidden;min-width:1040px}
 .hair{position:absolute;top:0;bottom:0;width:1px;background:var(--ink-3);opacity:.55;pointer-events:none;display:none}
 .htag{position:absolute;top:3px;pointer-events:none;display:none;font-size:10.5px;font-weight:600;padding:1px 5px;border-radius:4px;background:var(--page);
   box-shadow:0 0 0 .5px var(--line),0 1px 3px rgba(0,0,0,.12);white-space:nowrap;color:var(--ink);z-index:3}
-.axis .htime{display:none;top:3px;font-weight:600;color:var(--ink);background:var(--page);padding:0 4px}
+.axis span.under{visibility:hidden}
+.axis .htime{display:none;top:4px;font-weight:600;color:var(--ink);background:var(--page);padding:0 4px}
 
 /* ---- processes ---- */
 .procs{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:2px}
@@ -86,16 +87,18 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
 .pt tr.odd td{background:var(--zebra)}
 .pt tbody tr[data-id]:hover td{background:var(--sel)}
 .pt tr.sel td,.pt tr.sel:hover td{background:var(--sel-strong)}
-.pt td:first-child{text-align:left;padding-left:12px}
+/* names start at 28 px, on the line of the header, the chart names and the footer; the triangles sit left of it */
+.pt td:first-child{text-align:left;padding-left:10px}
 .pt td.z{color:var(--ink-4)}
 .pt td.u{color:var(--ink-3)}
 .pt td.s{font-weight:500}
 .pt .nmc{display:flex;align-items:center;gap:6px;min-width:0}
 .pt .nmc .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.pt .nmc .by{overflow:hidden;text-overflow:ellipsis;min-width:0;flex-shrink:3;color:var(--ink-3);font-size:.92em}
+.pt .nmc .by{overflow:hidden;text-overflow:ellipsis;min-width:3em;flex-shrink:3;color:var(--ink-3);font-size:.92em}
 .pt .chev{width:12px;flex:none;color:var(--ink-3);font-size:9px;cursor:pointer;display:inline-flex;justify-content:center;transition:transform .15s}
 .pt .chev.open{transform:rotate(90deg)}
-.pt tr.kid .nmc{padding-left:20px}
+.pt tr.kid .nmc{padding-left:36px}   /* a helper's name sits 18 px in from its app's (it was 2 px) */
+.pt tr.kid .nmc>.mdot:first-child{margin-left:-13px}   /* a session's dot hangs left, so its name lines up with the others */
 .foot{height:26px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 22px 0 28px;font-size:11px;color:var(--ink-3);border-top:1px solid var(--line)}
 
 /* ---- confirm sheet ---- */
@@ -118,8 +121,8 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
 <header class="top">
   <span class="host" id="host"></span>
   <span class="sp"></span>
-  <div class="seg" id="range" role="group" aria-label="Chart range"><button data-r="5m" class="on">5 min</button><button data-r="1h">1 hour</button><button data-r="12h">12 hours</button></div>
-  <label class="search"><svg width="13" height="13" viewBox="0 0 16 16"><circle cx="6.8" cy="6.8" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 10.6 14.5 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><input id="q" placeholder="Search processes" spellcheck="false" autocomplete="off"></label>
+  <div class="seg" id="range" role="group" aria-label="Chart range"><button data-r="5m" class="on" aria-pressed="true">5 min</button><button data-r="1h" aria-pressed="false">1 hour</button><button data-r="12h" aria-pressed="false">12 hours</button></div>
+  <label class="search"><svg width="13" height="13" viewBox="0 0 16 16"><circle cx="6.8" cy="6.8" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 10.6 14.5 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><input id="q" aria-label="Search processes" placeholder="Search processes" spellcheck="false" autocomplete="off"></label>
 </header>
 
 <!-- Top to bottom in the order the menu bar's dials read left to right, like the drop-down: CPU, GPU, RAM (Memory);
@@ -197,7 +200,6 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     if (unit === "W") return +v.toFixed(1) + " W";
     return String(+v.toFixed(1));
   }
-  function sevCls(st) { return st === "crit" ? "c" : st === "warn" ? "w" : ""; }
   function pctTag(v) { return isNum(v) ? Math.round(v) + "%" : "–"; }
   function pair(a, b) { return F.rate(a) + " · " + F.rate(b); }
 
@@ -213,7 +215,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     { id: "mem", opt: { type: "level", max: 100, pad: 8 }, unit: "%",
       data: function () { return [C.memUsedPct]; },
       tag: function (i) { return pctTag(C.memUsedPct[i]); },
-      tagCls: function (i) { return sevCls(MS[i]); } },
+      tagCls: function (i) { return V.sevCls(MS[i]); } },
     { id: "disk", opt: { type: "mirror", floor: 1e6, pad: 8 }, unit: "Bps",
       data: function () { return [C.diskReadBps, C.diskWriteBps]; },
       tag: function (i) { return pair(C.diskReadBps[i], C.diskWriteBps[i]); } },
@@ -284,15 +286,22 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
       ht.style.display = "block"; ht.style.left = (plotLeft + px).toFixed(1) + "px";
       ht.textContent = ago(secs);
     }
-    CH.forEach(function (c) {
+    // all six labels are written, then measured, then placed: one layout, not one per chart
+    var shown = CH.filter(function (c) {
       var i = c.strip.index(px), tg = c.htag;
-      if (i < 0) { tg.style.display = "none"; return; }
-      tg.textContent = c.tag(i);
+      if (i < 0) { tg.style.display = "none"; return false; }
+      V.text(tg, c.tag(i));
       tg.className = "htag " + (c.tagCls ? c.tagCls(i) : "");
       tg.style.display = "block";
-      var tw = tg.offsetWidth;
-      tg.style.left = (px + 6 + tw > w ? px - 6 - tw : px + 6).toFixed(1) + "px";
+      return true;
     });
+    // the time label on the axis hides the axis labels it would sit on ("2 −1:54")
+    var labs = Array.from(document.querySelectorAll("#axis span:not(.htime)")), hb = ht && ht.getBoundingClientRect();
+    var under = labs.map(function (l) { var b = l.getBoundingClientRect(); return hb && b.right > hb.left - 4 && b.left < hb.right + 4; });
+    shown.map(function (c) { return c.htag.offsetWidth; }).forEach(function (tw, k) {
+      shown[k].htag.style.left = (px + 6 + tw > w ? px - 6 - tw : px + 6).toFixed(1) + "px";
+    });
+    labs.forEach(function (l, k) { l.classList.toggle("under", under[k]); });
   }
   // how long ago a chart slot is: "−1:30" on the 5-minute charts, "−45 min" / "−2 h 05 min" on the long ones
   function ago(secs) {
@@ -305,6 +314,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     hoverX = null;
     $("hair").style.display = "none";
     var ht = $("htime"); if (ht) ht.style.display = "none";
+    document.querySelectorAll("#axis span.under").forEach(function (l) { l.classList.remove("under"); });
     CH.forEach(function (c) { c.htag.style.display = "none"; });
   }
   $("scope").addEventListener("mousemove", function (e) { hover(e.clientX - CH[0].plot.getBoundingClientRect().left); });
@@ -313,50 +323,60 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
   /* readouts at the right */
   function renderReadouts(s) {
     var m = s.memory || {}, c = s.cpu || {}, g = s.gpu || {}, d = s.disk || {}, n = s.network || {}, e = s.energy || {}, h = s.host || {}, t = s.totals || {};
-    var ms = V.memState(s), swapCls = V.swapCls(s);
+    var ms = V.memState(s), swapCls = V.swapCls(s), N = V.current(s, L);
 
-    $("sub-mem").textContent = F.gbShort(m.totalBytes || h.memBytes);
-    var used = V.now(m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null, L.memUsedPct);
-    BY.mem.ro.innerHTML = bigOne(F.pct(used), "%", "Used · " + F.gb(m.usedBytes) + " GB", sevCls(ms)) +
-      kv([["Pressure", u(F.pct(V.now(m.pressurePct, L.pressurePct)), "%"), sevCls(ms)], ["Cached", u(F.gb(m.cachedBytes), "GB")],
+    V.text($("sub-mem"), F.gbShort(m.totalBytes || h.memBytes));
+    V.html(BY.mem.ro, bigOne(F.pct(N.memUsed), "%", "Used · " + F.gb(m.usedBytes) + " GB", V.sevCls(ms)) +
+      kv([["Pressure", u(F.pct(V.now(m.pressurePct, L.pressurePct)), "%"), V.sevCls(ms)], ["Cached", u(F.gb(m.cachedBytes), "GB")],
         ["Swap", u(swapGb(m.swapUsedBytes), "GB") + "<small> / " + swapGb(m.swapTotalBytes) + "</small>", swapCls]]) +
-      kv([["App", u(F.gb(m.appBytes), "GB")], ["Wired", u(F.gb(m.wiredBytes), "GB")], ["Compressed", u(F.gb(m.compressedBytes), "GB")]]);
+      kv([["App", u(F.gb(m.appBytes), "GB")], ["Wired", u(F.gb(m.wiredBytes), "GB")], ["Compressed", u(F.gb(m.compressedBytes), "GB")]]));
 
     var cores = c.cores || [], P = cores.filter(function (k) { return k.kind === "P"; }), E = cores.filter(function (k) { return k.kind !== "P"; });
     var np = P.length || h.pCores, ne = E.length || h.eCores;
-    $("sub-cpu").textContent = np || ne ? (np || 0) + " P + " + (ne || 0) + " E cores" : "";
-    function bars(a) { return a.map(function (k) { return '<i><u style="height:' + Math.max(0, Math.min(100, k.pct || 0)).toFixed(0) + '%"></u></i>'; }).join(""); }
-    $("cores").innerHTML = bars(P) + (P.length && E.length ? '<i class="gap"></i>' : "") + bars(E);
-    var user = V.now(c.userPct, L.cpuUserPct), sys = V.now(c.systemPct, L.cpuSystemPct);
-    var tot = isNum(c.totalPct) ? c.totalPct : isNum(user) && isNum(sys) ? user + sys : null;
-    BY.cpu.ro.innerHTML = bigOne(F.pct(tot), "%", "Total") +
-      kv([["User", u(F.pct(user, 1), "%")], ["System", u(F.pct(sys, 1), "%")], ["Idle", u(F.pct(isNum(c.idlePct) ? c.idlePct : isNum(tot) ? 100 - tot : null, 1), "%")]]) +
-      kv([["Load", (c.load || []).map(load).join("&nbsp; ") || "–"], ["Threads", F.int(t.threads)], ["Processes", F.int(t.processes)]]);
+    V.text($("sub-cpu"), np || ne ? (np || 0) + " P + " + (ne || 0) + " E cores" : "");
+    coreBars(P, E);
+    V.html(BY.cpu.ro, bigOne(F.pct(N.cpu), "%", "Total") +
+      kv([["User", u(F.pct(N.user, 1), "%")], ["System", u(F.pct(N.sys, 1), "%")], ["Idle", u(F.pct(isNum(c.idlePct) ? c.idlePct : isNum(N.cpu) ? 100 - N.cpu : null, 1), "%")]]) +
+      kv([["Load", (c.load || []).map(load).join("&nbsp; ") || "–"], ["Threads", F.int(t.threads)], ["Processes", F.int(t.processes)]]));
 
-    $("sub-gpu").textContent = h.gpuCores ? h.gpuCores + " cores" : "";
-    BY.gpu.ro.innerHTML = '<div><div class="big">' + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></div></div>" +
-      kv([["Pixels", u(F.pct(g.rendererPct), "%")], ["Shapes", u(F.pct(g.tilerPct), "%")]]) + kv([["Memory", u(F.gb(g.memBytes, 1), "GB")]]);
+    V.text($("sub-gpu"), h.gpuCores ? h.gpuCores + " cores" : "");
+    V.html(BY.gpu.ro, '<div><div class="big">' + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></div></div>" +
+      kv([["Pixels", u(F.pct(g.rendererPct), "%")], ["Shapes", u(F.pct(g.tilerPct), "%")]]) + kv([["Memory", u(F.gb(g.memBytes, 1), "GB")]]));
 
-    $("sub-disk").textContent = d.volume || "";
-    BY.disk.ro.innerHTML = bigTwo(V.now(d.readBps, L.diskReadBps), "read", V.now(d.writeBps, L.diskWriteBps), "write") +
+    V.text($("sub-disk"), d.volume || "");
+    V.html(BY.disk.ro, bigTwo(V.now(d.readBps, L.diskReadBps), "read", V.now(d.writeBps, L.diskWriteBps), "write") +
       kv([["Read today", dec(d.readTodayBytes, true)], ["Written today", dec(d.writtenTodayBytes, true)], ["Swapped out", swappedOut(m.swapOutBytesSinceBoot)]]) +
-      kv([["Free", dec(d.freeBytes)], ["Used", dec(d.usedBytes)], ["Capacity", dec(d.totalBytes)]]);
+      kv([["Free", dec(d.freeBytes)], ["Used", dec(d.usedBytes)], ["Capacity", dec(d.totalBytes)]]));
 
-    $("sub-net").textContent = n.iface || "";
-    BY.net.ro.innerHTML = bigTwo(V.now(n.inBps, L.netInBps), "in", V.now(n.outBps, L.netOutBps), "out") +
+    V.text($("sub-net"), n.iface || "");
+    V.html(BY.net.ro, bigTwo(V.now(n.inBps, L.netInBps), "in", V.now(n.outBps, L.netOutBps), "out") +
       kv([["Packets in/s", F.int(n.packetsInPs)], ["Packets out/s", F.int(n.packetsOutPs)]]) +
-      kv([["Received today", dec(n.inTodayBytes, true)], ["Sent today", dec(n.outTodayBytes, true)]]);
+      kv([["Received today", dec(n.inTodayBytes, true)], ["Sent today", dec(n.outTodayBytes, true)]]));
 
     var thermal = { nominal: "Nominal", fair: "Fair", serious: "Serious", critical: "Critical" }[e.thermal] || "–";
     var hasBatt = isNum(e.batteryPct);
-    $("sub-energy").textContent = e.pluggedIn ? (e.adapterWatts ? "On " + e.adapterWatts + " W charger" : "On power") : hasBatt ? "On battery" : "";
-    var pw = useW ? V.now(e.watts, L.powerW) : V.now(e.impact, L.energyImpact);
-    BY.energy.ro.innerHTML = bigOne(isNum(pw) ? pw.toFixed(1) : "–", useW ? "W" : "", useW ? "Power draw, whole Mac" : "Energy score") +
+    V.text($("sub-energy"), e.pluggedIn ? (e.adapterWatts ? "On " + e.adapterWatts + " W charger" : "On power") : hasBatt ? "On battery" : "");
+    V.html(BY.energy.ro, bigOne(isNum(N.power) ? N.power.toFixed(1) : "–", useW ? "W" : "", useW ? "Power draw, whole Mac" : "Energy score") +
       // plugged in, what goes into the battery takes the Time left row (that's only a what-if then), so both columns stay 3 rows
       kv([hasBatt && ["Battery", u(F.pct(e.batteryPct), "%")],
         e.pluggedIn && isNum(e.batteryW) ? ["To battery", u(Math.round(e.batteryW), "W")] : hasBatt && ["Time left", isNum(e.minutesLeft) ? F.hm(e.minutesLeft).replace(" min", " m") : "–"], ["Thermal", thermal]]) +
       kv([hasBatt && ["Health", u(F.pct(e.healthPct), "%")], hasBatt && ["Cycles", F.int(e.cycles)],
-        isNum(e.fanRPM) && ["Fan", e.fanRPM > 0 ? u(F.int(e.fanRPM), "rpm") : "Off"]]);
+        isNum(e.fanRPM) && ["Fan", e.fanRPM > 0 ? u(F.int(e.fanRPM), "rpm") : "Off"]]));
+  }
+  // one small bar per core, P cores, a gap, E cores. The bars are made once and only their heights change after.
+  var coreKey = "";
+  function coreBars(P, E) {
+    var key = P.length + "+" + E.length, box = $("cores");
+    if (key !== coreKey) {
+      coreKey = key;
+      function bars(n) { return new Array(n + 1).join("<i><u></u></i>"); }
+      box.innerHTML = bars(P.length) + (P.length && E.length ? '<i class="gap"></i>' : "") + bars(E.length);
+    }
+    var us = box.querySelectorAll("u");
+    P.concat(E).forEach(function (k, i) {
+      var hgt = Math.max(0, Math.min(100, (k && k.pct) || 0)).toFixed(0) + "%";
+      if (us[i].style.height !== hgt) us[i].style.height = hgt;
+    });
   }
   // decimal GB like Finder, number then a quiet unit; TB from 1,000 GB. `tight`: the four totals for today, which
   // sit beside long labels ("Received today"): whole GB from 100 GB. Every form fits its cell (scripts/test-pages.js
@@ -380,13 +400,13 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     { k: "netInBps", t: "Net in" }, { k: "netOutBps", t: "Net out" }, { k: "user", t: "User" }
   ];
   var sortK = "memBytes", sortDir = -1, query = "", open = {}, selected = null, visible = [];
+  // A missing value (no user; the memory and CPU macOS keeps to itself for root's and other users' processes) sorts
+  // last both ways: sorted small to large, a column of "–" rows must not come first.
   function cmp(a, b) {
-    var x = a[sortK], y = b[sortK];
-    if (sortK === "name" || sortK === "user") {
-      if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;   // no user: always last
-      return String(x).localeCompare(String(y)) * sortDir;
-    }
-    return ((x || 0) - (y || 0)) * sortDir;
+    var x = a[sortK], y = b[sortK], words = sortK === "name" || sortK === "user";
+    var nx = words ? x == null : !isNum(x), ny = words ? y == null : !isNum(y);
+    if (nx || ny) return nx && ny ? 0 : nx ? 1 : -1;
+    return (words ? String(x).localeCompare(String(y)) : x - y) * sortDir;
   }
   function match(p) {
     if (!query) return true;
@@ -417,35 +437,54 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     var hasKids = p.children && p.children.length;
     var chev = kid ? "" : hasKids ? '<span class="chev' + (open[p.id] ? " open" : "") + '" data-id="' + F.esc(p.id) + '">▶</span>' : '<span class="chev"></span>';
     var dots = p.id === "group:claude-code" && hasKids && !open[p.id] ? '<span class="dots">' + p.children.map(function (k) { return '<i class="mdot m-' + F.esc(k.model || "") + '"></i>'; }).join("") + "</span>" : "";
-    var by = p.startedBy ? '<span class="by">' + F.esc(p.startedBy) + "</span>" : "";
-    return '<div class="nmc">' + chev + lead + '<span class="t">' + F.esc(p.name) + "</span>" + dots + by + "</div>";
+    var by = p.startedBy ? '<span class="by" dir="auto">' + F.esc(p.startedBy) + "</span>" : "";
+    // dir="auto": a right-to-left name keeps its own reading order and its "…" at its own end
+    return '<div class="nmc">' + chev + lead + '<span class="t" dir="auto">' + F.esc(p.name) + "</span>" + dots + by + "</div>";
   }
-  function rowHtml(p, kid, i) {
-    var cls = (kid ? "kid" : "") + (i % 2 ? " odd" : "") + (p.id === selected ? " sel" : "");
-    return '<tr data-id="' + F.esc(p.id) + '" class="' + cls + '">' + cols.map(function (c) {
-      var tc = (dim(p, c.k) ? "z" : "") + (c.k === "user" ? " u" : "") + (c.k === sortK && c.k !== "name" && c.k !== "user" ? " s" : "");
-      return '<td class="' + tc + '">' + (c.k === "name" ? nameCell(p, kid) : cell(p, c.k)) + "</td>";
-    }).join("") + "</tr>";
+  // a row as its parts: the row's class and each cell's class and HTML (renderRows compares them with the last ones)
+  function rowParts(p, kid, i) {
+    return { id: p.id, cls: (kid ? "kid" : "") + (i % 2 ? " odd" : "") + (p.id === selected ? " sel" : ""), cells: cols.map(function (c) {
+      return [(dim(p, c.k) ? "z" : "") + (c.k === "user" ? " u" : "") + (c.k === sortK && c.k !== "name" && c.k !== "user" ? " s" : ""),
+        c.k === "name" ? nameCell(p, kid) : cell(p, c.k)];
+    }) };
+  }
+  function rowHtml(r) {
+    return '<tr data-id="' + F.esc(r.id) + '" class="' + r.cls + '">' + r.cells.map(function (c) { return '<td class="' + c[0] + '">' + c[1] + "</td>"; }).join("") + "</tr>";
   }
   function renderHead() {
     $("ph").innerHTML = cols.map(function (c) {
       var on = c.k === sortK;
-      return '<th data-k="' + c.k + '" class="' + (on ? "on" : "") + '">' + c.t + (on ? '<span class="ar">' + (sortDir < 0 ? "▼" : "▲") + "</span>" : "") + "</th>";
+      return '<th data-k="' + c.k + '" class="' + (on ? "on" : "") + '"' + (on ? ' aria-sort="' + (sortDir < 0 ? "descending" : "ascending") + '"' : "") + ">" + c.t + (on ? '<span class="ar">' + (sortDir < 0 ? "▼" : "▲") + "</span>" : "") + "</th>";
     }).join("");
   }
   // Only the rows in view (plus a margin) are built; spacer rows stand in for the rest.
-  // Rebuilding all ~700 rows every 2 s kept thousands of dead DOM nodes waiting on WebKit's GC.
-  var ROW_H = 24, kidOf = {};
+  // Rebuilding all ~700 rows every 2 s kept thousands of dead DOM nodes waiting on WebKit's GC. And when the same
+  // rows are in view as last time (most ticks), only the cells whose text or class changed are touched, so a tick
+  // makes a few text nodes instead of ~45 new rows of 11 cells.
+  var ROW_H = 24, kidOf = {}, built = { key: null, rows: [] };
   function renderRows() {
     if (!snap) return;
-    var sc = $("scroll");
+    var sc = $("scroll"), pb = $("pb");
     var first = Math.max(0, Math.floor(sc.scrollTop / ROW_H) - 8);
     var last = Math.min(visible.length, Math.ceil((sc.scrollTop + sc.clientHeight) / ROW_H) + 8);
-    var out = [];
-    if (first) out.push('<tr class="pad" style="height:' + first * ROW_H + 'px"></tr>');
-    for (var i = first; i < last; i++) out.push(rowHtml(visible[i], kidOf[visible[i].id], i));
-    if (last < visible.length) out.push('<tr class="pad" style="height:' + (visible.length - last) * ROW_H + 'px"></tr>');
-    $("pb").innerHTML = out.join("");
+    var rows = [], i;
+    for (i = first; i < last; i++) rows.push(rowParts(visible[i], kidOf[visible[i].id], i));
+    var key = first + "|" + (visible.length - last) + "|" + rows.map(function (r) { return r.id; }).join("\n");
+    if (key === built.key) {
+      var trs = pb.querySelectorAll("tr[data-id]");
+      rows.forEach(function (r, k) {
+        var was = built.rows[k], tr = trs[k];
+        if (was.cls !== r.cls) tr.className = r.cls;
+        r.cells.forEach(function (c, j) {
+          if (was.cells[j][0] !== c[0]) tr.cells[j].className = c[0];
+          if (was.cells[j][1] !== c[1]) tr.cells[j].innerHTML = c[1];
+        });
+      });
+    } else {
+      pb.innerHTML = (first ? '<tr class="pad" style="height:' + first * ROW_H + 'px"></tr>' : "") + rows.map(rowHtml).join("") +
+        (last < visible.length ? '<tr class="pad" style="height:' + (visible.length - last) * ROW_H + 'px"></tr>' : "");
+    }
+    built = { key: key, rows: rows };
   }
   function renderTable() {
     if (!snap) return;
@@ -461,8 +500,9 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     });
     renderRows();
     var total = (snap.totals || {}).processes || V.flat(snap.processes).filter(function (p) { return !(p.children && p.children.length); }).length;
-    $("pcount").textContent = query ? F.int(visible.length) + " / " + F.int(total) : F.int(total);
-    $("q").placeholder = "Search " + F.int(total) + " processes";
+    V.text($("pcount"), query ? F.int(visible.length) + " / " + F.int(total) : F.int(total));
+    var ph = "Search " + F.int(total) + " processes";
+    if ($("q").placeholder !== ph) $("q").placeholder = ph;
     renderQuit();
   }
   function findProc(id) {
@@ -536,13 +576,18 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
 
   /* keyboard */
   document.addEventListener("keydown", function (e) {
-    if (!$("veil").hidden) { if (e.key === "Escape") closeSheet(); return; }
+    if (!$("veil").hidden) {
+      if (e.key === "Escape") closeSheet();
+      // Tab stays on the sheet's two buttons instead of wandering to the page behind it
+      else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === $("qYes") ? $("qNo") : $("qYes")).focus(); }
+      return;
+    }
     var cmd = e.metaKey, inSearch = document.activeElement === $("q");
     if (cmd && e.key.toLowerCase() === "f") { e.preventDefault(); $("q").focus(); $("q").select(); return; }
     if (cmd && (e.key === "1" || e.key === "2" || e.key === "3")) {
       e.preventDefault(); sortK = { 1: "memBytes", 2: "cpuPct", 3: "energy" }[e.key]; sortDir = -1; renderHead(); renderTable(); return;
     }
-    if (cmd && e.key === "Backspace") { e.preventDefault(); askQuit(); return; }
+    if (cmd && e.key === "Backspace" && !inSearch) { e.preventDefault(); askQuit(); return; }   // in the search field ⌘⌫ deletes the text
     if (cmd && (e.key === "?" || e.key === "/")) { e.preventDefault(); V.post("openHelp"); return; }
     if (inSearch && e.key === "Escape") { $("q").value = ""; query = ""; $("q").blur(); renderTable(); if (selected) showRow(selected, "center"); return; }
     if (inSearch && e.key === "Enter") {
@@ -550,6 +595,14 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
       // the first row whose own name matches, else the first match
       var hit = visible.filter(function (p) { return String(p.name).toLowerCase().indexOf(query) >= 0; })[0] || visible.filter(match)[0];
       if (hit) { $("q").blur(); selectRow(hit.id); showRow(hit.id, "center"); }
+      return;
+    }
+    // type to search: a letter or digit typed anywhere else goes into the search field
+    if (!inSearch && !cmd && !e.ctrlKey && !e.altKey && e.key.length === 1 && e.key !== " ") {
+      e.preventDefault();
+      var q = $("q");
+      q.focus(); q.value += e.key;
+      q.dispatchEvent(new Event("input"));
       return;
     }
     if (inSearch && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -580,23 +633,24 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     renderTable();
     var h = s.host || {};
     var host = [h.model, (h.chip || "").replace(/^Apple /, ""), h.memBytes ? F.gbShort(h.memBytes) : null, h.os].filter(Boolean).join(" · ");
-    if ($("host").textContent !== host) $("host").textContent = host;
-    var up = h.uptimeSec ? "Up " + F.uptime(h.uptimeSec) : "";
-    if ($("footL").textContent !== up) $("footL").textContent = up;
-    var right = "Every " + (((s.live || {}).stepSec) || 2) + " s · " + RANGES[range].foot;
-    if ($("footR").textContent !== right) $("footR").textContent = right;
+    V.text($("host"), host);
+    V.text($("footL"), h.uptimeSec ? "Up " + F.uptime(h.uptimeSec) : "");
+    V.text($("footR"), "Every " + (((s.live || {}).stepSec) || 2) + " s · " + RANGES[range].foot);
   });
   // the range switch: every chart takes the new width and gridlines, then redraws from the last snapshot
   function setRange(r) {
     if (!RANGES[r] || r === range) return;
     range = r;
-    document.querySelectorAll("#range button").forEach(function (b) { b.classList.toggle("on", b.dataset.r === r); });
+    document.querySelectorAll("#range button").forEach(function (b) { b.classList.toggle("on", b.dataset.r === r); b.setAttribute("aria-pressed", String(b.dataset.r === r)); });
     CH.forEach(function (c) { c.strip.setRange(RANGES[r].cap, RANGES[r].divs); });
     unhover();
     if (snap) V.update(snap); else layout();
   }
   document.querySelectorAll("#range button").forEach(function (b) { b.addEventListener("click", function () { setRange(b.dataset.r); }); });
   V.setRange = setRange;
+  // window.html?range=12h opens on that range (for previews and screenshots in a browser; the app never sets it)
+  var askedRange = /[?&#]range=(5m|1h|12h)\b/.exec(location.search + location.hash);
+  if (askedRange) setRange(askedRange[1]);
   var rz = 0;
   addEventListener("resize", function () {
     if (rz) return;

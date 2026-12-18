@@ -1,10 +1,101 @@
 # Vitals — handoff
 
-_Last updated 2026-12-15 by Claude: version 1.3 is committed, pushed and tagged `v1.3` on Vinnie's go-ahead
-("Commit, push, and install.", typed in the project chat 2026-12-15 in answer to the note that 1.3 was ready; he did
-not ask for "drop-down only", so the window went too). 1.3 puts the drop-down's rows, and the window's chart rows,
-in the order of the menu bar's dials: CPU, GPU, Memory, then Disk, Network, Energy. It is installed and running;
-what the install measured is in "The install of 1.3" below._
+_Last updated 2026-12-18 by Claude (thread "Revamp Vitals with Fable"): the **revamp is on the branch
+`fable-revamp`, version 1.4 (build 104), built and checked on the Mac (all green, see below), NOT merged, NOT
+installed**. `main` and the installed app are still 1.3 (tag `v1.3`). Merging to main, tagging `v1.4` and installing
+need Vinnie's own typed words. See "The 1.4 revamp" just below for what changed and what the Mac measured._
+
+## The 1.4 revamp (branch `fable-revamp`, 2026-12-18)
+Vinnie asked for a "Fable revamp": five Opus helpers, one area each, every change read by the lead (Fable) before
+it was merged into the branch. Core feel and every decision in "Decisions Vinnie already made" are unchanged.
+
+**State of the checks**
+- Cloud (Linux, headless Chromium): `node scripts/test-pages.js` 148 pass, 6 fail; the 6 are the Linux font-width
+  case "'_windowserver' needs 89.1, has 90.0" that passes on the Mac (main had 124 pass and 10 such failures
+  here; 4 of them are now fixed for any font). `node scripts/test-help.js` (new) 80 pass.
+- Mac (2026-12-18, cache build, everything hidden; the installed 1.3 kept running untouched): **the branch built
+  first time with 0 warnings and every check passed with no Swift or page fix needed.** `--selftest` 226 pass
+  (180 on main). `node scripts/test-pages.js` 154 pass, 0 fail (the 6 Linux font cases pass here).
+  `node scripts/test-help.js` 80 pass. Window, drop-down, Help and menu bar rendered light and dark with no page
+  errors, each looked at beside the same render from the 1.3 build: nothing worse, nothing cut off.
+- `--dump --bench`, three runs each, about 610 to 630 processes: **without process rows 1.5 to 1.7 ms a tick on
+  1.3, 0.5 ms on 1.4** (0.08% to 0.03% of one core: what the menu bar alone costs). With process rows 19.1 / 22.6 /
+  25.9 ms on 1.3 and 18.0 / 19.6 / 21.5 ms on 1.4: the same within the noise (the Mac was busier during the 1.3
+  runs, load average 11.5 against 4.7). Resident 29 to 31 MB both.
+- `--soak 6 window` on 1.4: app 18.2 MB at the start, 29.8 MB at 30 s, 24.4 MB at 6 min (flat). Page 62.8 MB at
+  30 s, 100.0 MB at 4.5 min, 101.5 MB at 6 min, still creeping about 1 MB a minute at the end: the same as the
+  2026-11-10 soak (72 to 100.6 MB), so not new, and still only checkable for real in a window left open.
+- One change made on the Mac: **the dial's needle is 0.3 pt shorter** (`r - 2.4` for `r - 2.1` in
+  `StatusIcon.drawDial`). At 2x the needle's round tip ran into the arc at every angle; now a clear pixel
+  separates them. It changes every dial a little, calm ones too; one line to put back if Vinnie prefers the old
+  needle. The other proposed tweak (the dial names' baseline, 19.6 to 19.5) was dropped: AppKit already puts a
+  text baseline on a whole pixel, so the picture came out pixel for pixel the same.
+- Redrawn with the final build: Resources/menubar-states-{light,dark}.png (same 9 states, same 2208 x 198 px;
+  captions now say strained / critical) and docs/shots/strip-{popover,window}{,-dark}.png (`--warm 40`).
+
+**What changed, by area** (commit messages have the detail)
+- *Sampling and data*: with only the menu bar showing, the process rows' page data is built once per read, not
+  every 2 s. A counter that goes down gives no speed instead of an absurd one; per-core CPU ticks count across
+  their 32-bit wrap. Time between samples goes by `Sampler.clock()`, so changing the date no longer wipes the
+  5-minute chart or stalls the once-a-minute checks. A history file saved by a newer Vitals is never written
+  over. DATA.md checked field by field (one error: `healthPct`).
+- *Menu bar item*: a CPU or GPU dial that was amber before a sleep starts gray after it. DISK LOW no longer
+  flickers to the dials when free space can't be read for a minute. The takeover pictures are drawn once and the
+  button is only given an image when it is a different one. Tooltip and VoiceOver text in plain words ("Mac hot",
+  "disk space low", "disk almost full"). The gray dials beside an amber or red one are one even tone (the hub
+  drew darker). Help's picture captions say strained / critical.
+- *Drop-down and window*: a 2 s tick only touches what changed (10.2 ms to 3.7 ms a tick in Chromium; "Memory by
+  app" was rebuilt every tick). The drop-down's right-hand lines keep clear of the row dividers. Model dots give
+  way to the name, whole dots only. Process names line up with the page, helpers are indented. Search field has
+  a focus ring, the range switch a raised button. Type to search. ⌘⌫ in the search field deletes text (it opened
+  "Quit ...?"). Rows with no number sort last both ways. The hover time hides the axis label under it.
+  `?range=12h` for previews. The quiet gray text is darker / lighter for contrast (own commit, can be dropped).
+- *Help and docs*: Help rebuilt with the menu bar picture first: one card per state with "What it means" and
+  "What to do", the card for the state showing now marked "On your menu bar now"; new sections for the drop-down,
+  the window, the process list, menus; every number explained with a live "Yours" value. README split into
+  sections, CLAUDE.md grouped by topic. New `scripts/test-help.js`.
+- *App shell and safety*: a wrong or missing command-line argument exits 2 with a message. A second Vitals in
+  the menu bar quits by itself. Page messages only from the app's own pages; a pid must be a whole number; a page
+  whose web process dies loads again. Windows first open on the screen in use; standard menu items; About in the
+  right-click menu; the shortcut is retried when that menu opens; Open at Login is grayed out outside
+  /Applications. build.sh --install can't leave a half-installed app and waits for the old copy to quit.
+
+**Mac checks** (beyond build, selftest and page tests; done 2026-12-18 except the last)
+1. Page messages still arrive (`PageBridge.trusted`): yes. `--render popover` takes 4.5 s on this Mac, the same
+   as the 1.3 build (4.5 s; window and Help 4.1 to 4.2 s on both). The 6 s fallback would make it 8 s or more. ("About
+   2 s" was a guess: the first sample, the web process starting and the fixed 1.9 s of waits come to about 4.5 s.)
+2. One copy: the cache build started plainly while the installed 1.3 ran quit by itself in 0.09 s, exit 0, with
+   "another copy is already running (pid ...); this one quits"; with `--status-log`, 0.08 s and exit 1. `--render`,
+   `--soak`, `--dump` and `--selftest` all ran beside the installed copy, which kept its pid throughout.
+3. `--render menubar` against the 1.3 pictures, pixel by pixel and by eye, light and dark: before the needle
+   change only the captions and about 90 px at the hubs of the gray dials beside a colored one differed (the
+   darker blot is gone); the calm state and the four heat / disk states were identical. Both files then redrawn
+   (after the needle change, which touches the five dial states).
+4. `--selftest`: "clock: ... counts time asleep" passes, and so do the hotkey retry check and the "same picture"
+   check. No check had to be changed.
+5. Help in the real web view, all 10,855 pt of it at 760 pt wide and 13,674 pt at 520 pt, light and dark (a
+   scratch tool, renders/helpshot.swift, not in the repo: it scrolls `main` a screen at a time, photographs each
+   and runs test-help.js's "nothing runs off the side" check in WebKit): nothing runs off the side, no page
+   errors, all 29 "Yours" values filled from a live snapshot, the nine cut-outs centred in their frames with no
+   neighbour showing, the "On your menu bar now" card marked, the narrow layout stacks picture over text. The
+   drop-down is 601 pt long with this Mac's live numbers, before and after. Not checkable hidden: the sidebar
+   following the scroll (see CLAUDE.md, "Help": no animation frames off screen); Chromium checks it.
+6. `--dump --bench` before and after: the "without process rows" figure dropped from about 1.6 ms to 0.5 ms.
+7. Still owed, after an install (his go-ahead first): CPU in a light and a dark menu bar, one copy running, charts
+   kept, and a look at the new needle on the real menu bar.
+
+**Left for Vinnie to decide** (not done)
+- Menu bar colors per appearance: amber is weak on a light menu bar (1.95:1) and red on a dark one (2.9:1).
+  Using the pages' colors per appearance fixes both but undoes "same colors on both bars" from 1.2.
+- Should a red RAM dial beat an amber DISK LOW? Today DISK LOW hides the dials even when memory is critical.
+- A "Couldn't quit X" message in place of the beep when a quit is refused.
+- Per-process speeds on the first tick after a page opens are averaged over the time it was closed; "–" for one
+  tick instead?
+- If he removes Vitals in System Settings, Login Items, the next launch may add it back (to check on the Mac).
+
+**Ideas not built**: Home / End / Page keys in the process list; a clear button in the search field; a thinner
+12-hour chart line; the page telling Swift its height (Swift asks every tick while the drop-down is open); fewer
+system calls per process row; sending the drop-down only the rows it draws; a 30 s hold for MAC HOT.
 
 ## What it is
 A menu bar app for Vinnie's Mac that shows what Activity Monitor shows with every stat up front: three dials in the menu
@@ -13,8 +104,8 @@ bar (CPU, GPU, RAM), a drop-down with six small charts and "Memory by app", and 
 the data the Swift side sends the pages; CLAUDE.md holds the lessons learned; docs/HISTORY.md is the dated log of
 every change before today.
 
-## Where things stand
-- Repo: PRIVATE github.com/vinnieg73/vitals, branch `main` only, pushed. Tags `v1.0` (3b3e107), `v1.1` (eae5163),
+## Where things stand (main, version 1.3)
+- Repo: PRIVATE github.com/vinnieg73/vitals, branches `main` (1.3) and `fable-revamp` (1.4, see above), pushed. Tags `v1.0` (3b3e107), `v1.1` (eae5163),
   `v1.2` (b8028e6) and `v1.3` (48caca8).
 - Version 1.3 (build 103) is two commits, so the second can be reverted on its own: c0b9441 "Version 1.3: the
   drop-down's rows follow the dials" (Vinnie's request) and 48caca8 "Version 1.3, window: chart rows in the
@@ -359,7 +450,7 @@ in a 6 minute off-screen soak).
 - Commit, push and install need his own typed words. Update README, this file, DATA.md and Help
   (Resources/help.html) with every change, before the commit. All checks green first.
 - Versions: two numbers, build = major x 100 + minor (1.2 = 102). Bump `Support/Info.plist` for each release and
-  tag it `v1.3`; build.sh refuses a pair that doesn't fit. Next after 1.3 is 1.4 = 104.
+  tag it `v1.3`; build.sh refuses a pair that doesn't fit. 1.4 = 104 is the revamp branch; next after it is 1.5 = 105.
 - The pages find a row by its id ("r-mem", "ch-mem"), never by its place. Keep it that way: a reorder is then an
   edit to the HTML only.
 - A line in the drop-down's right-hand column has 114 px. A new line or number format needs its widest value in

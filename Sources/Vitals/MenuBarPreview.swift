@@ -68,10 +68,12 @@ enum MenuBarPreview {
         return true
     }
 
+    /// The caption under a state, in Help's words for its levels: calm, strained, critical.
     private static func label(_ s: StatusIcon.State) -> String {
-        if let area = s.takeover { return "\(area == .disk ? "disk" : "heat") \(s.level(area) == .critical ? "crit" : "warn")" }
+        func level(_ a: StatusIcon.Area) -> String { s.level(a) == .critical ? "critical" : "strained" }
+        if let area = s.takeover { return "\(area == .disk ? "disk" : "heat") \(level(area))" }
         let strained = s.levels.keys.sorted { $0.rawValue < $1.rawValue }
-            .map { "\($0 == .memory ? "RAM" : $0.name) \(s.level($0) == .critical ? "crit" : "warn")" }
+            .map { "\($0 == .memory ? "RAM" : $0.name) \(level($0))" }
         return strained.isEmpty ? "calm" : strained.joined(separator: ", ")
     }
 }

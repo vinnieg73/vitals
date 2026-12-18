@@ -16,12 +16,12 @@ enum StatusIcon {
     enum Area: Int, CaseIterable {
         case memory, heat, disk, cpu, gpu // no battery: the system's own battery icon covers it
 
-        var symbol: String {
+        /// The SF Symbol of a takeover picture. Only heat and disk take over; the others have dials.
+        var symbol: String? {
             switch self {
-            case .memory: "memorychip"
             case .heat: "thermometer.medium"
             case .disk: "internaldrive"
-            case .cpu, .gpu: "cpu" // never shown: they have dials
+            case .memory, .cpu, .gpu: nil
             }
         }
 
@@ -124,7 +124,14 @@ enum StatusIcon {
 
         func state(from snap: [String: Any], now: Date = Date()) -> State {
             // After a sleep or a resting stretch the "busy for 30 s" clocks start over: time asleep isn't busy time.
-            if let lastAt, now.timeIntervalSince(lastAt) > 10 { busySince = [:] }
+            // A CPU or GPU dial that was amber before starts calm too, so amber always means 30 s busy since the
+            // gap (held, it would stay amber at 75% on waking without having earned it). A clock set back counts
+            // as a gap, or a busy clock started "in the future" would hold amber off until the clock caught up.
+            if let lastAt, now.timeIntervalSince(lastAt) > 10 || now < lastAt {
+                busySince = [:]
+                last[.cpu] = nil
+                last[.gpu] = nil
+            }
             lastAt = now
             var current: [Area: Severity] = [:]
             for area in Area.allCases { current[area] = judge(area, snap, was: last[area] ?? .ok, now: now) }
@@ -176,7 +183,9 @@ enum StatusIcon {
                 }
             case .disk:
                 let d = snap["disk"] as? [String: Any] ?? [:]
-                guard let total = num(d["totalBytes"]), total > 0, let free = num(d["freeBytes"]) else { return .ok }
+                // Free space not known this minute (the volume didn't answer): keep the last verdict, so a showing
+                // "DISK LOW" doesn't give way to the dials for a minute and come back.
+                guard let total = num(d["totalBytes"]), total > 0, let free = num(d["freeBytes"]), free.isFinite else { return was }
                 let frac = free / total
                 if frac < (was == .critical ? 0.04 : 0.03) { return .critical }
                 if frac < (was >= .warn ? 0.12 : 0.10) { return .warn }
@@ -227,23 +236,35 @@ enum StatusIcon {
     /// Draws `state` for the button's current appearance (call again when that changes: a non-template
     /// image's colors are fixed when it's made).
     static func apply(_ state: State, to button: NSStatusBarButton) {
-        let appearance = button.effectiveAppearance
-        var tip = "Vitals: CPU \(state.cpu)%, GPU \(state.gpu)%, memory \(state.ram)% used"
-        let strained = Area.allCases.filter { state.level($0) > .ok }
-        if !strained.isEmpty {
-            tip += " — " + strained.map { "\($0.name) \(state.level($0) == .critical ? "critical" : "strained")" }
-                .joined(separator: ", ")
-        }
-        if let area = state.takeover {
-            button.image = symbol(area, critical: state.level(area) == .critical)
-        } else {
-            button.image = dials(state, appearance: appearance)
-        }
-        button.title = ""
-        button.imagePosition = .imageOnly
+        let tip = tooltip(state)
+        // A takeover picture is drawn once and kept (`takeoverPicture`): while it shows, needles moving behind it
+        // change only the tooltip, and the menu bar isn't given a new image to draw (DISK LOW can last for days).
+        let image = state.takeover.map { takeoverPicture($0, critical: state.level($0) == .critical) }
+            ?? dials(state, appearance: button.effectiveAppearance)
+        if button.image !== image { button.image = image }
+        if !button.title.isEmpty { button.title = "" }
+        if button.imagePosition != .imageOnly { button.imagePosition = .imageOnly }
         // Setting the tooltip hides one that's showing: only when the words change.
         if button.toolTip != tip { button.toolTip = tip }
         if button.accessibilityLabel() != tip { button.setAccessibilityLabel(tip) }
+    }
+
+    /// The tooltip, also what VoiceOver reads: the three numbers, then what is wrong in plain words, the picture's
+    /// own first (heat or disk when it took over), then the dials left to right. Heat and disk say what their
+    /// picture says ("Mac hot", "disk space low"), not "heat strained".
+    static func tooltip(_ state: State) -> String {
+        let tip = "Vitals: CPU \(state.cpu)%, GPU \(state.gpu)%, memory \(state.ram)% used"
+        let order: [Area] = (state.takeover.map { [$0] } ?? []) + [Area.heat, .disk, .cpu, .gpu, .memory].filter { $0 != state.takeover }
+        let wrong = order.compactMap { area -> String? in
+            let critical = state.level(area) == .critical
+            switch (area, state.level(area)) {
+            case (_, .ok): return nil
+            case (.heat, _): return critical ? "Mac overheating" : "Mac hot"
+            case (.disk, _): return critical ? "disk almost full" : "disk space low"
+            default: return "\(area.name) \(critical ? "critical" : "strained")"
+            }
+        }
+        return wrong.isEmpty ? tip : tip + " — " + wrong.joined(separator: ", ")
     }
 
     /// Every picture the item shows is this size, in points: the dials and the heat / disk takeover alike. That is
@@ -276,22 +297,37 @@ enum StatusIcon {
 
     /// A gauge with the needle at `pct` (0–100), y down: the arc runs from 190° to -10°.
     private static func drawDial(center c: NSPoint, radius r: CGFloat, pct: Double, color: NSColor) {
-        color.setStroke()
-        color.setFill()
-        let arc = NSBezierPath()
-        // Flipped: angles go clockwise on screen, so draw the top half from 170° to 370°.
-        arc.appendArc(withCenter: c, radius: r, startAngle: 170, endAngle: 370, clockwise: false)
-        arc.lineWidth = 1.7
-        arc.lineCapStyle = .round
-        arc.stroke()
-        let angle = (190 - 200 * CGFloat(min(100, max(0, pct))) / 100) * .pi / 180
-        let needle = NSBezierPath()
-        needle.move(to: c)
-        needle.line(to: NSPoint(x: c.x + cos(angle) * (r - 2.1), y: c.y - sin(angle) * (r - 2.1)))
-        needle.lineWidth = 1.7
-        needle.lineCapStyle = .round
-        needle.stroke()
-        NSBezierPath(ovalIn: NSRect(x: c.x - 1.6, y: c.y - 1.6, width: 3.2, height: 3.2)).fill()
+        func shapes(_ ink: NSColor) {
+            ink.setStroke()
+            ink.setFill()
+            let arc = NSBezierPath()
+            // Flipped: angles go clockwise on screen, so draw the top half from 170° to 370°.
+            arc.appendArc(withCenter: c, radius: r, startAngle: 170, endAngle: 370, clockwise: false)
+            arc.lineWidth = 1.7
+            arc.lineCapStyle = .round
+            arc.stroke()
+            let angle = (190 - 200 * CGFloat(min(100, max(0, pct))) / 100) * .pi / 180
+            let needle = NSBezierPath()
+            needle.move(to: c)
+            needle.line(to: NSPoint(x: c.x + cos(angle) * (r - 2.4), y: c.y - sin(angle) * (r - 2.4)))
+            needle.lineWidth = 1.7
+            needle.lineCapStyle = .round
+            needle.stroke()
+            NSBezierPath(ovalIn: NSRect(x: c.x - 1.6, y: c.y - 1.6, width: 3.2, height: 3.2)).fill()
+        }
+        // A see-through ink (`labelColor`: the gray dials beside a strained one) drawn shape by shape doubles up
+        // where the needle crosses the hub, a darker blot the calm (template) dials don't have. Draw it opaque in
+        // a layer and give the layer the ink's alpha, so every pixel of the dial gets it once.
+        if let rgb = color.usingColorSpace(.sRGB), rgb.alphaComponent < 1, let cg = NSGraphicsContext.current?.cgContext {
+            cg.saveGState()
+            cg.setAlpha(rgb.alphaComponent)
+            cg.beginTransparencyLayer(auxiliaryInfo: nil)
+            shapes(rgb.withAlphaComponent(1))
+            cg.endTransparencyLayer()
+            cg.restoreGState()
+        } else {
+            shapes(color)
+        }
     }
 
     /// The two fixed words beside a takeover symbol: what it is, then how bad.
@@ -306,7 +342,7 @@ enum StatusIcon {
     private static let glyphs: [Area: (image: NSImage, ink: NSRect)] = {
         var out: [Area: (image: NSImage, ink: NSRect)] = [:]
         for area in [Area.heat, .disk] {
-            guard let image = NSImage(systemSymbolName: area.symbol, accessibilityDescription: area.name)?
+            guard let name = area.symbol, let image = NSImage(systemSymbolName: name, accessibilityDescription: area.name)?
                 .withSymbolConfiguration(glyphConfig) else { continue }
             let k = 8, w = Int(ceil(image.size.width)) * k, h = Int(ceil(image.size.height)) * k
             guard w > 0, h > 0,
@@ -329,6 +365,19 @@ enum StatusIcon {
         }
         return out
     }()
+
+    /// The four takeover pictures (heat and disk, strained and critical), each drawn once. Their colors and words are
+    /// fixed, so one picture serves a light and a dark menu bar and every needle position behind it.
+    private static let takeovers: [Area: (warn: NSImage, critical: NSImage)] = {
+        var out: [Area: (warn: NSImage, critical: NSImage)] = [:]
+        for area in [Area.heat, .disk] { out[area] = (symbol(area, critical: false), symbol(area, critical: true)) }
+        return out
+    }()
+
+    static func takeoverPicture(_ area: Area, critical: Bool) -> NSImage {
+        guard let pair = takeovers[area] else { return symbol(area, critical: critical) }
+        return critical ? pair.critical : pair.warn
+    }
 
     /// The heat / disk takeover: the area's SF Symbol with its two words to the right, all amber (red when
     /// critical). The colors are fixed, so it looks the same on a light and a dark menu bar. The same size as the
