@@ -168,7 +168,7 @@ ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;
     <div class="state" data-state="busy">
       <div class="pics"><span class="mb" style="--i:3"><img class="lt" src="menubar-states-light.png" alt="The CPU dial in amber"><img class="dk" src="menubar-states-dark.png" alt="The CPU dial in amber"></span><span class="mb" style="--i:4"><img class="lt" src="menubar-states-light.png" alt="The GPU dial in amber"><img class="dk" src="menubar-states-dark.png" alt="The GPU dial in amber"></span></div>
       <div><span class="now">On your menu bar now</span><h4>The CPU or GPU dial turns amber</h4>
-        <p><b>What it means.</b> That part has been 85% busy or more for 30 seconds. It turns gray again under 75%. These two dials never turn red.</p>
+        <p><b>What it means.</b> That part has been 85% busy or more for 30 seconds. It turns gray again under 75%. These two dials never turn red. After the Mac sleeps, the 30 seconds start over and the dial starts gray.</p>
         <p><b>What to do.</b> Usually nothing: heavy work is meant to use it. If you did not expect it, open the window and press ⌘2 to see what is using the CPU.</p></div>
     </div>
     <div class="state" data-state="hot">
@@ -334,14 +334,14 @@ ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;
   </div>
   <h3>In the window</h3>
   <div class="keys">
-    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">F</kbd></div><div class="kd">Search processes (Return picks the first match, Esc clears)</div>
+    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">F</kbd></div><div class="kd">Search processes. Or just start typing a name. Return picks the first match, Esc clears</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">1</kbd></div><div class="kd">Sort by memory</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">2</kbd></div><div class="kd">Sort by CPU</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">3</kbd></div><div class="kd">Sort by energy</div>
     <div class="kk"><kbd class="k">↑</kbd><kbd class="k">↓</kbd></div><div class="kd">Move through the list</div>
     <div class="kk"><kbd class="k">←</kbd><kbd class="k">→</kbd></div><div class="kd">Close or open a group (← on a helper goes to its app)</div>
     <div class="kk"><kbd class="k">Esc</kbd></div><div class="kd">Unselect the row</div>
-    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">⌫</kbd></div><div class="kd">Quit the selected app (asks first)</div>
+    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">⌫</kbd></div><div class="kd">Quit the selected app (asks first). In the search field it deletes what you typed</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">?</kbd></div><div class="kd">This help</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">W</kbd></div><div class="kd">Close the window (Vitals keeps running)</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">Q</kbd></div><div class="kd">Quit Vitals</div>
@@ -353,10 +353,11 @@ ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;
   <h2 id="menus">Menus and Open at Login</h2>
   <dl class="rows">
     <div><dt>Click</dt><dd>The menu bar picture opens the drop-down.</dd></div>
-    <div><dt>Right-click</dt><dd>Or Control-click: a short menu with Open Vitals, Vitals Help, Open at Login and Quit Vitals. If another app or a macOS shortcut already uses ⌃⌥⌘V, that menu says so. Open Vitals still works from there.</dd></div>
+    <div><dt>Right-click</dt><dd>Or Control-click: a short menu with About Vitals, Open Vitals, Vitals Help, Open at Login and Quit Vitals. If another app or a macOS shortcut already uses ⌃⌥⌘V, that menu says so, and tries the shortcut again each time you open it. Open Vitals still works from there.</dd></div>
     <div><dt>Open at Login</dt><dd>Vitals starts by itself when you log in. Untick Open at Login to stop that; it stays off until you tick it again. If it shows a dash and says "allow in Settings", macOS is waiting for your OK: click it to open System Settings, General, Login Items, and turn Vitals on there.</dd></div>
     <div><dt>Move it</dt><dd>Hold ⌘ and drag the picture along the menu bar. It keeps its new place.</dd></div>
     <div><dt>Quit Vitals</dt><dd>Takes the picture away. Open Vitals from your Applications folder to bring it back.</dd></div>
+    <div><dt>One at a time</dt><dd>Only one Vitals runs. If you open it while it is already in the menu bar, nothing new appears: the one you have keeps going.</dd></div>
   </dl>
   </section>
 

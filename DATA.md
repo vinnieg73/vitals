@@ -15,6 +15,9 @@ Pages talk back with `window.webkit.messageHandlers.vitals.postMessage({action, 
 | `quitProcess`   | `pid`, `name`, `started` | page already asked "Quit X?"; send SIGTERM (NSRunningApplication.terminate() for apps), but only if `pid` still started at `started` (the row's own value, handed back) |
 | `ready`         |                     | page loaded; push the latest snapshot right away                  |
 
+A message is acted on only from a page's main frame showing a local file (`PageBridge.trusted`); `pid` must be a
+whole number that fits a pid (2^32 + 1 is refused, not wrapped to 1).
+
 Opened in a normal browser (no `webkit.messageHandlers`), each page loads `sample.js` and renders the sample snapshot,
 so the design can be checked without the app.
 
@@ -67,8 +70,10 @@ Energy (the menu bar dials' order, then the rest), each row found by its name. T
                                         // 70 / 65, or swap max(4 GiB, 45% of RAM) / 1 GiB less; crit at level critical,
                                         // or pressure 85 / 80 with swap 75% of RAM / 1 GiB less. swap: warn at its line,
                                         // crit when memory is crit and swap is at its crit line. cpu, gpu: warn after
-                                        // 85%+ for 30 s, until under 75%. heat: thermal serious / critical. disk: under
-                                        // 10% free (out at 12%) / under 3% (out at 4%).
+                                        // 85%+ for 30 s, until under 75%; after a gap of more than 10 s (sleep, or the
+                                        // clock set back) both start again from ok. heat: thermal serious / critical.
+                                        // disk: under 10% free (out at 12%) / under 3% (out at 4%); kept as it was
+                                        // while free space is unknown.
 
   cpu: {
     totalPct, userPct, systemPct, idlePct,   // of all cores together; userPct counts nice (low-priority) time too

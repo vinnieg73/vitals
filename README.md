@@ -58,18 +58,30 @@ Haiku teal, Fable pink; gray when not known). Then Open Vitals (⌘O), Help (⌘
   SIGKILL), and only if the pid still started when the row says.
 
 ### Menus, login and sampling
-- **Right-click or ⌃-click** the item: Open Vitals (with ⌃⌥⌘V, or a line saying another app or a macOS shortcut has
-  it), Vitals Help, Open at Login, Quit Vitals.
+- **Right-click or ⌃-click** the item: About Vitals, Open Vitals (with ⌃⌥⌘V, or a line saying another app or a macOS
+  shortcut has it; the shortcut is tried again each time the menu opens), Vitals Help, Open at Login, Quit Vitals.
+- **One copy**: a Vitals started while another is already in this user's menu bar quits at once, quietly, before it
+  makes a menu bar item or touches the history file (`AppDelegate.olderCopy`; the newer of two steps aside).
+  Command-line runs (`--dump`, `--render`, `--soak`, `--selftest`) don't count and aren't stopped.
 - **Open at Login**: Vitals turns it on by itself the first time the installed copy in /Applications runs, unless
   you unticked it (`loginTurnedOffByUser` in UserDefaults); if macOS wants your OK, the item reads
-  "Open at Login (allow in Settings…)" and opens Login Items in System Settings.
+  "Open at Login (allow in Settings…)" and opens Login Items in System Settings. The item is grayed out in any copy
+  that isn't /Applications/Vitals.app, so a test build can't put itself in Login Items.
 - **Sampling**: every 2 s while the Mac is awake, lid shut or screen locked too, so the charts have no gap when you
   come back. Only another user's session in front slows it to once a minute.
 - **History**: the installed app keeps the 1-hour / 12-hour charts across restarts in
   `~/Library/Application Support/Vitals/history.json` (about 60 KB; written at most every 5 minutes, on quit and
   before sleep; points 12 hours old or more are dropped). The time Vitals wasn't running shows as a gap. Test builds
-  and every command-line mode keep history in memory only. The "today" disk and network totals keep their midnight
-  baseline in UserDefaults (`dailyBaseline`).
+  and every command-line mode keep history in memory only. A file saved by a newer Vitals (a higher `version`) is
+  never read or written over: that copy keeps its charts in memory. The "today" disk and network totals keep their
+  midnight baseline in UserDefaults (`dailyBaseline`).
+- **Clocks**: speeds, gaps and the once-a-minute checks are timed on `Sampler.clock()` (it counts time asleep and
+  ignores date changes), so setting the clock doesn't wipe a chart. The snapshot's time, "today" and the 12-hour
+  chart's minutes go by the date. A counter that goes down (a network adapter or drive that came back) gives no
+  speed for that sample instead of an absurd one.
+- **Windows**: the first time, the window and Help open centred on the screen the mouse is on, no bigger than it;
+  after that, where they were last (placed again if that display is gone). A page whose web process ends (macOS
+  takes it back under memory pressure) loads again by itself.
 
 ## Build
 
@@ -81,9 +93,13 @@ scripts/build.sh --install  # replaces /Applications/Vitals.app and opens it
 - Needs macOS 14+ and the Xcode command line tools (Xcode 26+ for the Dark mode icon; without it the app keeps the
   light `.icns`).
 - The build lives in ~/Library/Caches so Spotlight doesn't index a second copy of the app.
-- `--install` starts the new copy in the background (`open -g`), tries again for a few seconds if macOS isn't ready
-  (error -600 right after the old copy quit), and ends with an error unless exactly one Vitals is running from
-  /Applications.
+- `--install` first makes a full copy of the new build next to the cache, so a copy that fails half way changes
+  nothing. Then it quits the running Vitals the normal way and waits up to 10 s; if it hasn't quit, it stops with
+  nothing changed. The new app goes into /Applications in one move. It starts the new copy in the background
+  (`open -g`), tries again for a few seconds if macOS isn't ready (error -600 right after the old copy quit), and
+  ends with an error unless exactly one Vitals is running from /Applications.
+- The version and build number are checked, and the three pages looked for, before the build starts. The app icon
+  is only redrawn when its drawing changed. Any argument but `--install` is refused.
 - `sample.js` (the browser's fake feed) is left out of the app, and the build stops if a page is missing.
 
 ## Test without opening anything
@@ -96,13 +112,16 @@ Vitals.app/Contents/MacOS/Vitals --dump --bench                                 
 Vitals.app/Contents/MacOS/Vitals --selftest                                     # baseline, busy-clock, model-dot, icon and sampler rules (~25 s)
 Vitals.app/Contents/MacOS/Vitals --render window renders/window-dark.png dark   # page to PNG, off screen (window, popover, help, menubar)
 Vitals.app/Contents/MacOS/Vitals --render window out.png light --warm 40        # ...after 40 s of live samples
-Vitals.app/Contents/MacOS/Vitals --soak 6 window                                # live page off screen, memory every 30 s
-Vitals.app/Contents/MacOS/Vitals --login-status                                 # Open at Login's state (read only)
-Vitals.app/Contents/MacOS/Vitals --status-log [--status-test]                   # a real menu bar copy, logging its width (quit the installed one first)
+Vitals.app/Contents/MacOS/Vitals --soak 6 window                                # live page off screen, memory every 30 s (--soak alone: 6 min, window)
+Vitals.app/Contents/MacOS/Vitals --login-status                                 # Open at Login's state: enabled, requiresApproval, notRegistered or notFound
+Vitals.app/Contents/MacOS/Vitals --status-log [--status-test]                   # a real menu bar copy, logging its width (quit the installed one first, or it exits 1)
 ```
 
-An option Vitals doesn't know (a typo, or one from a newer build) prints the known ones and exits 2, so it can't
-start a second copy in the menu bar. A new option must be added to `Flags.known` in main.swift.
+A wrong or missing argument prints what is wrong and exits 2 (`Flags.problem` in main.swift): an option Vitals
+doesn't know (a typo, or one from a newer build), `--bench` / `--warm` / `--status-test` without their mode, two
+modes at once, a page that doesn't exist, a look other than light or dark. None of them can start a second copy
+in the menu bar or a render that can't work. A new option must be added to `Flags.known` (and to `Flags.modes` or
+`Flags.companions`).
 
 The pages can be checked without the app, in headless Chromium with fake snapshots (needs Node and Playwright):
 
@@ -122,6 +141,12 @@ What the fit checks guard, and what to add when a number changes:
   100 GB, RAM 127.9 / 128 GB, CPU at 100, 999.9 MB/s and 1.0 GB/s, 999.9 GB and 1.82 TB free, 140 W, a 13,517 rpm
   fan, the energy score), light and dark, and fail if a line starts less than 4 px after its chart, is cut off, or a
   row is not 52 px. A new line or number format needs its widest value in `fills` (or `swaps`).
+- **Drop-down, spacing**: the right-hand lines have fixed heights (17 / 15 / 13 px, 2 px apart) and keep 2 px or
+  more from the row dividers; with fixed line heights below the charts too, the drop-down is 601 px long with the
+  sample feed in any font.
+- **Both pages, work per tick**: a 2 s update that changes nothing adds no elements (`Vitals.html` / `Vitals.text`
+  in app.js write only what differs from what they last wrote; the window's table touches only changed cells). No
+  page throws when a field, a block or a chart series is missing. `sample.js` must carry exactly DATA.md's fields.
 - **Both pages**: the order of the rows (CPU, GPU, Memory, Disk, Network, Energy), that each row has its own chart and
   numbers, and that strained memory colors the Memory row and no other (the window also at every range's hover).
 - **Help**: a new section needs a sidebar link (`data-to`) in the same order; a new "Yours" value needs a
@@ -129,7 +154,8 @@ What the fit checks guard, and what to add when a number changes:
   other pages may link to it (`openHelp(section:)`, `data-section`, `help.html#id`).
 
 In a browser, the pages render `sample.js`: `?still` stops it ticking, `?gaps` / `?fresh` show gaps and a fresh
-start, `?disk=warn` / `?disk=crit` a nearly full disk, `?theme=light|dark` forces a look.
+start, `?disk=warn` / `?disk=crit` a nearly full disk, `?theme=light|dark` forces a look, and
+`window.html?range=1h|12h` opens the window on that range (the app never sets it).
 
 ## Layout
 
