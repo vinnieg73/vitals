@@ -833,6 +833,17 @@ function gapSnapshot(base, real, gap) {
         Math.abs(lines.helpers[0] - lines.top[0] - 18) <= 0.5 && lines.sessions[0] === lines.helpers[0], JSON.stringify(lines));
     }
     await page.setViewportSize({ width: 1280, height: 880 });
+    const a11y = await page.evaluate(() => {
+      const q = document.getElementById("q"), box = q.closest(".search");
+      const ring0 = getComputedStyle(box).boxShadow; q.focus(); const ring1 = getComputedStyle(box).boxShadow; q.blur();
+      const pressed = () => Array.from(document.querySelectorAll("#range button")).map((b) => b.getAttribute("aria-pressed")).join(",");
+      const before = pressed(); window.Vitals.setRange("1h"); const after = pressed(); window.Vitals.setRange("5m");
+      const sortOf = () => Array.from(document.querySelectorAll("#ph th[aria-sort]")).map((t) => t.dataset.k + " " + t.getAttribute("aria-sort")).join(",");
+      const s0 = sortOf(); document.querySelector('#ph th[data-k="memBytes"]').click(); const s1 = sortOf(); document.querySelector('#ph th[data-k="memBytes"]').click();
+      return { label: q.getAttribute("aria-label"), ring: ring0 !== ring1, before, after, s0, s1 };
+    });
+    check("window: the search field has a name and a ring while typing; the range switch and the sorted column say their state",
+      a11y.label === "Search processes" && a11y.ring && a11y.before === "true,false,false" && a11y.after === "false,true,false" && a11y.s0 === "memBytes descending" && a11y.s1 === "memBytes ascending", JSON.stringify(a11y));
 
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
