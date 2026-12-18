@@ -7,8 +7,6 @@
 <link rel="stylesheet" href="app.css">
 <style>
 body{background:var(--menu);padding:6px;font-size:13px;overflow:hidden;min-width:340px}
-.w{color:var(--warn)!important}
-.c{color:var(--crit)!important}
 .pscope{border-radius:8px;background:var(--scope);box-shadow:inset 0 0 0 .5px var(--line);overflow:hidden}
 .pch{display:grid;grid-template-columns:minmax(0,1fr) 128px;height:52px;border-top:1px solid var(--line-2)}
 .pch:first-child{border-top:0}
@@ -106,10 +104,10 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
 
   V.onUpdate(function (s) {
     var m = s.memory || {}, c = s.cpu || {}, g = s.gpu || {}, d = s.disk || {}, n = s.network || {}, e = s.energy || {}, h = s.host || {};
-    var L = V.liveOf(s), ms = V.memState(s);
+    var L = V.liveOf(s), ms = V.memState(s), N = V.current(s, L);
     var MS = V.memSev(s, L);
     var data = { mem: [L.memUsedPct], cpu: [L.cpuSystemPct, L.cpuUserPct], gpu: [L.gpuPct], disk: [L.diskReadBps, L.diskWriteBps],
-      net: [L.netInBps, L.netOutBps], energy: [V.useWatts(s, L) ? L.powerW : L.energyImpact] };
+      net: [L.netInBps, L.netOutBps], energy: [N.watts ? L.powerW : L.energyImpact] };
     // every size is read before any chart is drawn, so drawing one doesn't make the next read lay the page out again
     ROWS.forEach(function (r) { r.strip.size(r.plot.clientWidth, r.plot.clientHeight); });
     ROWS.forEach(function (r) {
@@ -118,17 +116,15 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
       r.strip.draw(pts[0], pts[1], mem && ms !== "ok" ? ms : "", mem ? MS : null);
     });
 
-    var user = V.now(c.userPct, L.cpuUserPct), sys = V.now(c.systemPct, L.cpuSystemPct);
-    var tot = isNum(c.totalPct) ? c.totalPct : isNum(user) && isNum(sys) ? user + sys : null;
-    var cd = pairDecimals(user, sys, CPU_STEPS);
-    set("r-cpu", "<b>" + F.pct(tot) + "<small>%</small></b><span>User " + F.pct(user, cd) + " · Sys " + F.pct(sys, cd) + "</span>");
+    var cd = pairDecimals(N.user, N.sys, CPU_STEPS);
+    set("r-cpu", "<b>" + F.pct(N.cpu) + "<small>%</small></b><span>User " + F.pct(N.user, cd) + " · Sys " + F.pct(N.sys, cd) + "</span>");
     // like the Memory row: the GPU's memory in use, then its cores. (Its pixels / shapes halves nearly always match
     // the big number, so they're in the window and Help, not here.)
     set("r-gpu", "<b>" + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></b>" + (isNum(g.memBytes) ? "<span>Memory " + F.gb(g.memBytes, 1) + " GB</span>" : "") +
       (h.gpuCores ? "<span>" + h.gpuCores + " cores</span>" : ""));
-    var mc = ms === "crit" ? "c" : ms === "warn" ? "w" : "";
+    var mc = V.sevCls(ms);
     var sc = V.swapCls(s), sd = pairDecimals(m.swapUsedBytes, m.swapTotalBytes, SWAP_STEPS);
-    set("r-mem", '<b class="' + mc + '">' + F.pct(V.now(m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null, L.memUsedPct)) + "<small>% used</small></b>" +
+    set("r-mem", '<b class="' + mc + '">' + F.pct(N.memUsed) + "<small>% used</small></b>" +
       "<span>RAM " + F.gb(m.usedBytes, 1) + " / " + F.gb(m.totalBytes, 0) + " GB</span>" +
       '<span class="' + sc + '">Swap ' + F.gb(m.swapUsedBytes, sd) + " / " + F.gb(m.swapTotalBytes, sd) + " GB</span>");
     // under the two speeds: free space, as the window's Disk row says it, in the app's own color for the disk
@@ -141,8 +137,7 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
     // the label rides on the big number ("W for Mac": what runs the Mac itself; like Memory's "% used"), then the fan (only where it can be
     // read; "off" when it isn't spinning), then while plugged in what goes into the battery ("To battery 54 W";
     // "Battery full" / "Not charging" at 0). The big number is what runs the Mac. No battery line: macOS's own menu bar icon already shows it.
-    var useW = V.useWatts(s, L), pw = useW ? V.now(e.watts, L.powerW) : V.now(e.impact, L.energyImpact);
-    set("r-energy", "<b>" + (isNum(pw) ? pw.toFixed(1) : "–") + "<small>" + (useW ? " W for Mac" : " score") + "</small></b>" +
+    set("r-energy", "<b>" + (isNum(N.power) ? N.power.toFixed(1) : "–") + "<small>" + (N.watts ? " W for Mac" : " score") + "</small></b>" +
       (isNum(e.fanRPM) ? "<span>Fan " + (e.fanRPM > 0 ? F.int(e.fanRPM) + " rpm" : "off") + "</span>" : "") +
       (e.pluggedIn && isNum(e.batteryW) ? "<span>" + (e.batteryW > 0.5 ? "To battery " + Math.round(e.batteryW) + " W" : e.fullyCharged ? "Battery full" : "Not charging") + "</span>" : ""));
 

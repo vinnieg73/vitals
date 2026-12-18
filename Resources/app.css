@@ -40,6 +40,9 @@
 /* severity: set on any element; children read --sev, --sev-bg and --sev-line */
 .sev-warn{--sev:var(--warn);--sev-bg:var(--warn-bg);--sev-line:var(--warn-line)}
 .sev-crit{--sev:var(--crit);--sev-bg:var(--crit-bg);--sev-line:var(--crit-line)}
+/* amber / red text, from Vitals.sevCls / strainCls ("w" / "c") */
+.w{color:var(--warn)!important}
+.c{color:var(--crit)!important}
 
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -62,8 +65,6 @@ svg.strip{position:absolute;left:0;top:0;display:block;overflow:visible}
 .strip .gl{stroke:var(--grid);stroke-dasharray:1 3}
 .strip .base{stroke:var(--line)}
 .strip .mid{stroke:var(--ink-4);stroke-width:.75}
-.strip .thr{stroke:var(--ink-4);stroke-opacity:.7;stroke-width:.75;stroke-dasharray:3 3}
-.strip .thr.on{stroke:var(--warn-fill);stroke-opacity:.55}
 .strip .ln{fill:none;stroke-width:1.25;stroke-linejoin:round}
 .strip .f-single-a{fill:var(--g2);fill-opacity:.22}
 .strip .ln-single-a{stroke:var(--g1)}

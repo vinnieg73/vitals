@@ -8,8 +8,6 @@
 <style>
 html,body{height:100%}
 body{display:flex;flex-direction:column;overflow:hidden;min-width:1040px}
-.w{color:var(--warn)!important}
-.c{color:var(--crit)!important}
 
 /* ---- top row ---- */
 .top{height:46px;flex:none;display:flex;align-items:center;gap:16px;padding:0 14px 0 28px}
@@ -201,7 +199,6 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     if (unit === "W") return +v.toFixed(1) + " W";
     return String(+v.toFixed(1));
   }
-  function sevCls(st) { return st === "crit" ? "c" : st === "warn" ? "w" : ""; }
   function pctTag(v) { return isNum(v) ? Math.round(v) + "%" : "–"; }
   function pair(a, b) { return F.rate(a) + " · " + F.rate(b); }
 
@@ -217,7 +214,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     { id: "mem", opt: { type: "level", max: 100, pad: 8 }, unit: "%",
       data: function () { return [C.memUsedPct]; },
       tag: function (i) { return pctTag(C.memUsedPct[i]); },
-      tagCls: function (i) { return sevCls(MS[i]); } },
+      tagCls: function (i) { return V.sevCls(MS[i]); } },
     { id: "disk", opt: { type: "mirror", floor: 1e6, pad: 8 }, unit: "Bps",
       data: function () { return [C.diskReadBps, C.diskWriteBps]; },
       tag: function (i) { return pair(C.diskReadBps[i], C.diskWriteBps[i]); } },
@@ -320,12 +317,11 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
   /* readouts at the right */
   function renderReadouts(s) {
     var m = s.memory || {}, c = s.cpu || {}, g = s.gpu || {}, d = s.disk || {}, n = s.network || {}, e = s.energy || {}, h = s.host || {}, t = s.totals || {};
-    var ms = V.memState(s), swapCls = V.swapCls(s);
+    var ms = V.memState(s), swapCls = V.swapCls(s), N = V.current(s, L);
 
     V.text($("sub-mem"), F.gbShort(m.totalBytes || h.memBytes));
-    var used = V.now(m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null, L.memUsedPct);
-    V.html(BY.mem.ro, bigOne(F.pct(used), "%", "Used · " + F.gb(m.usedBytes) + " GB", sevCls(ms)) +
-      kv([["Pressure", u(F.pct(V.now(m.pressurePct, L.pressurePct)), "%"), sevCls(ms)], ["Cached", u(F.gb(m.cachedBytes), "GB")],
+    V.html(BY.mem.ro, bigOne(F.pct(N.memUsed), "%", "Used · " + F.gb(m.usedBytes) + " GB", V.sevCls(ms)) +
+      kv([["Pressure", u(F.pct(V.now(m.pressurePct, L.pressurePct)), "%"), V.sevCls(ms)], ["Cached", u(F.gb(m.cachedBytes), "GB")],
         ["Swap", u(swapGb(m.swapUsedBytes), "GB") + "<small> / " + swapGb(m.swapTotalBytes) + "</small>", swapCls]]) +
       kv([["App", u(F.gb(m.appBytes), "GB")], ["Wired", u(F.gb(m.wiredBytes), "GB")], ["Compressed", u(F.gb(m.compressedBytes), "GB")]]));
 
@@ -333,10 +329,8 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     var np = P.length || h.pCores, ne = E.length || h.eCores;
     V.text($("sub-cpu"), np || ne ? (np || 0) + " P + " + (ne || 0) + " E cores" : "");
     coreBars(P, E);
-    var user = V.now(c.userPct, L.cpuUserPct), sys = V.now(c.systemPct, L.cpuSystemPct);
-    var tot = isNum(c.totalPct) ? c.totalPct : isNum(user) && isNum(sys) ? user + sys : null;
-    V.html(BY.cpu.ro, bigOne(F.pct(tot), "%", "Total") +
-      kv([["User", u(F.pct(user, 1), "%")], ["System", u(F.pct(sys, 1), "%")], ["Idle", u(F.pct(isNum(c.idlePct) ? c.idlePct : isNum(tot) ? 100 - tot : null, 1), "%")]]) +
+    V.html(BY.cpu.ro, bigOne(F.pct(N.cpu), "%", "Total") +
+      kv([["User", u(F.pct(N.user, 1), "%")], ["System", u(F.pct(N.sys, 1), "%")], ["Idle", u(F.pct(isNum(c.idlePct) ? c.idlePct : isNum(N.cpu) ? 100 - N.cpu : null, 1), "%")]]) +
       kv([["Load", (c.load || []).map(load).join("&nbsp; ") || "–"], ["Threads", F.int(t.threads)], ["Processes", F.int(t.processes)]]));
 
     V.text($("sub-gpu"), h.gpuCores ? h.gpuCores + " cores" : "");
@@ -356,8 +350,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     var thermal = { nominal: "Nominal", fair: "Fair", serious: "Serious", critical: "Critical" }[e.thermal] || "–";
     var hasBatt = isNum(e.batteryPct);
     V.text($("sub-energy"), e.pluggedIn ? (e.adapterWatts ? "On " + e.adapterWatts + " W charger" : "On power") : hasBatt ? "On battery" : "");
-    var pw = useW ? V.now(e.watts, L.powerW) : V.now(e.impact, L.energyImpact);
-    V.html(BY.energy.ro, bigOne(isNum(pw) ? pw.toFixed(1) : "–", useW ? "W" : "", useW ? "Power draw, whole Mac" : "Energy score") +
+    V.html(BY.energy.ro, bigOne(isNum(N.power) ? N.power.toFixed(1) : "–", useW ? "W" : "", useW ? "Power draw, whole Mac" : "Energy score") +
       // plugged in, what goes into the battery takes the Time left row (that's only a what-if then), so both columns stay 3 rows
       kv([hasBatt && ["Battery", u(F.pct(e.batteryPct), "%")],
         e.pluggedIn && isNum(e.batteryW) ? ["To battery", u(Math.round(e.batteryW), "W")] : hasBatt && ["Time left", isNum(e.minutesLeft) ? F.hm(e.minutesLeft).replace(" min", " m") : "–"], ["Thermal", thermal]]) +
