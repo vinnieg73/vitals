@@ -43,6 +43,15 @@
       if (bps >= 1e3) return Math.round(bps / 1e3) + " KB/s";
       return Math.round(bps) + " B/s";
     },
+    // a speed as [number, unit], for a big number with a quiet unit beside it
+    rateParts: function (bps) {
+      if (!isNum(bps)) return ["–", ""];
+      if (bps <= 0) return ["0", "KB/s"];
+      if (bps >= 999.95e6) return [(bps / 1e9).toFixed(1), "GB/s"];
+      if (bps >= 1e6) return [(bps / 1e6).toFixed(1), "MB/s"];
+      if (bps >= 1e3) return [String(Math.round(bps / 1e3)), "KB/s"];
+      return [String(Math.round(bps)), "B/s"];
+    },
     // a disk or network size, decimal like Finder, as [number, unit]: one decimal in GB, TB from 1,000 GB.
     // `tight` (beside a long label): whole GB from 100 GB. null when there's no number.
     sizeParts: function (b, tight) {
@@ -133,8 +142,9 @@
   var STRAIN = ["ok", "warn", "crit"];
   function strainOf(s, k) { var v = (s.strain || {})[k]; return v === "warn" || v === "crit" ? v : "ok"; }
   function memState(s) { return strainOf(s, "memory"); }
-  // "w" / "c" / "" (amber / red / no color of its own) for one area of s.strain: "swap", "disk", ...
-  function strainCls(s, k) { var v = strainOf(s, k); return v === "crit" ? "c" : v === "warn" ? "w" : ""; }
+  // "c" / "w" / "" (red / amber / no color of its own) for a verdict, or for one area of s.strain: "swap", "disk", ...
+  function sevCls(v) { return v === "crit" ? "c" : v === "warn" ? "w" : ""; }
+  function strainCls(s, k) { return sevCls(strainOf(s, k)); }
   function swapCls(s) { return strainCls(s, "swap"); }
   // memory strain per chart point, for coloring the used-% line (null where there's no point)
   function memSev(s, L) {
@@ -170,14 +180,6 @@
   // Points sit at fixed slots counted from the right edge ("now"), so right after launch a single point
   // is drawn at the right edge and the rest of the axis stays empty. null points are gaps, never zeros.
   var CAP = 150, SVGNS = "http://www.w3.org/2000/svg", uid = 0;
-  F.rateParts = function (bps) {
-    if (!isNum(bps)) return ["–", ""];
-    if (bps <= 0) return ["0", "KB/s"];
-    if (bps >= 999.95e6) return [(bps / 1e9).toFixed(1), "GB/s"];
-    if (bps >= 1e6) return [(bps / 1e6).toFixed(1), "MB/s"];
-    if (bps >= 1e3) return [String(Math.round(bps / 1e3)), "KB/s"];
-    return [String(Math.round(bps)), "B/s"];
-  };
   function niceMax(v, floor) {
     v = Math.max(isNum(v) ? v : 0, floor || 0);
     if (!(v > 0)) return 1;
@@ -214,9 +216,9 @@
     return d;
   }
 
-  // opt: { type: "level" | "stack" | "single" | "mirror", max, floor, thr, crit, pad, padTop, mini }
+  // opt: { type: "level" | "stack" | "single" | "mirror", max, floor, pad, padTop, mini }
   // A strip holds CAP points (5 minutes at 2 s) with gridlines at fifths, unless setRange says otherwise.
-  //  level:  a = a %, colored per point gray / amber / red, from sev[] when given, else by value (>= thr, >= crit)
+  //  level:  a = a %, colored per point gray / amber / red from sev[] (the app's verdict per point; gray without it)
   //  stack:  a = system % (bottom), b = user % (on top)
   //  single: a
   //  mirror: a above the midline (read, in), b below (write, out), one shared scale
@@ -235,7 +237,8 @@
     }
     this.fa = mk("path", "f-" + t + "-a", s);
     this.fb = t === "stack" || t === "mirror" ? mk("path", "f-" + t + "-b", s) : null;
-    this.ref = mk("line", t === "level" ? "thr" : t === "mirror" ? "mid" : "gl", s);
+    // the midline of a mirror chart; a gridline at half height on the window's stack and single charts
+    this.ref = t === "mirror" ? mk("line", "mid", s) : t !== "level" && !opt.mini ? mk("line", "gl", s) : null;
     this.la = mk("path", "ln ln-" + t + "-a", s);
     this.lb = t === "mirror" ? mk("path", "ln ln-" + t + "-b", s) : null;
     this.base = t === "mirror" ? null : mk("line", "base", s);
@@ -243,7 +246,6 @@
     this.db = t === "mirror" ? mk("circle", "nd nd-b", s) : null;
     [this.da, this.db].forEach(function (c) { if (c) c.setAttribute("r", opt.mini ? "2.4" : "2.6"); });
     if (t === "level") { this.fa.style.fill = "url(#" + this.gid + ")"; this.la.style.stroke = "url(#" + this.gid + ")"; }
-    if (opt.mini && t !== "level" && t !== "mirror") this.ref.style.display = "none";
   }
   Strip.prototype.size = function (w, h) {
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
@@ -315,14 +317,11 @@
         this.fa.setAttribute("d", areaPath(X, Ya, Ybase));
         this.la.setAttribute("d", linePath(X, Ya));
       }
-      var ry = t === "level" ? (o.thr ? sy(o.thr) : 0) : sy(max / 2);
-      if (t === "level" && !o.thr) this.ref.style.display = "none";
-      setLine(this.ref, 0, ry.toFixed(1), w, ry.toFixed(1));
-      this.ref.classList.toggle("on", t === "level" && !!nowState);
+      if (this.ref) { var ry = sy(max / 2).toFixed(1); setLine(this.ref, 0, ry, w, ry); }
       setLine(this.base, 0, bot, w, bot);
       this.top = top; this.bot = bot;
     }
-    if (t === "level") this.colorStops(a, X, w, o, sev ? tail(sev, this.cap) : null);
+    if (t === "level") this.colorStops(a, X, w, sev ? tail(sev, this.cap) : null);
     this.max = max;
     // "now" dots: where each trace ends (its last real point)
     function dot(c, Y, state) {
@@ -337,9 +336,9 @@
     dot(this.db, Yb || [], "");
     return self;
   };
-  Strip.prototype.colorStops = function (a, X, w, o, sev) {
+  Strip.prototype.colorStops = function (a, X, w, sev) {
     var want = [], prev = null;
-    function state(v, i) { return !isNum(v) ? null : sev ? sev[sev.length - a.length + i] || "ok" : v >= (o.crit || 101) ? "crit" : v >= o.thr ? "warn" : "ok"; }
+    function state(v, i) { return !isNum(v) ? null : sev ? sev[sev.length - a.length + i] || "ok" : "ok"; }
     for (var i = 0; i < a.length; i++) {
       var c = state(a[i], i); if (!c) continue;
       if (c !== prev) {
@@ -361,10 +360,10 @@
   // the live block, or one point made from the current numbers when the feed has none
   function liveOf(s) {
     var L = s.live;
-    var m = s.memory || {}, used = m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null;
+    var m = s.memory || {}, used = memUsedPct(s);
     if (L && L.pressurePct) {
       // feeds from before memUsedPct existed: one point made from the current numbers, aligned to the end
-      if (!L.memUsedPct) { L.memUsedPct = L.pressurePct.map(function () { return null; }); L.memUsedPct[L.memUsedPct.length - 1] = used; }
+      if (!L.memUsedPct) { L.memUsedPct = L.pressurePct.map(function () { return null; }); if (L.memUsedPct.length) L.memUsedPct[L.memUsedPct.length - 1] = used; }
       return L;
     }
     var c = s.cpu || {}, d = s.disk || {}, n = s.network || {}, e = s.energy || {};
@@ -376,6 +375,17 @@
   function useWatts(s, L) {
     return isNum((s.energy || {}).watts) || ((L || {}).powerW || []).some(isNum);
   }
+  // memory used now, % of RAM (Activity Monitor's Memory Used)
+  function memUsedPct(s) { var m = s.memory || {}; return m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null; }
+  // the numbers both pages put beside their charts, each from the snapshot or else its newest chart point:
+  // memory used %, CPU user / system / total %, and Energy's big number (watts, or the score on a Mac without a battery)
+  function current(s, L) {
+    var c = s.cpu || {}, e = s.energy || {}, w = useWatts(s, L);
+    var user = now(c.userPct, L.cpuUserPct), sys = now(c.systemPct, L.cpuSystemPct);
+    return { memUsed: now(memUsedPct(s), L.memUsedPct), user: user, sys: sys,
+      cpu: isNum(c.totalPct) ? c.totalPct : isNum(user) && isNum(sys) ? user + sys : null,
+      watts: w, power: w ? now(e.watts, L.powerW) : now(e.impact, L.energyImpact) };
+  }
   // current value, or the newest point of its live series when the current one is null. Never a point from
   // before a gap: after a sleep that would show a speed from before it as if it were now.
   function now(v, series) {
@@ -384,11 +394,19 @@
     return a.length && isNum(a[a.length - 1]) ? a[a.length - 1] : null;
   }
 
+  /* ---------- writing to the page ---------- */
+  // An element's HTML, set only when it differs from what this function last put there. Comparing with innerHTML
+  // instead never matches once the browser has written it back its own way (style="width:57.0%" reads back as
+  // style="width: 57%;"), so the part was rebuilt every 2 s for nothing.
+  function html(el, h) { if (el && el.__vh !== h) { el.innerHTML = h; el.__vh = h; } }
+  function text(el, t) { if (el && el.textContent !== t) el.textContent = t; }
+
   /* ---------- wiring ---------- */
   var Vitals = window.Vitals = {
-    F: F, note: note, flat: flat, items: items, friendly: friendly, memState: memState, memSev: memSev, swapCls: swapCls, strainCls: strainCls,
-    post: post, native: native,
-    Strip: Strip, niceMax: niceMax, liveOf: liveOf, useWatts: useWatts, now: now, CAP: CAP,
+    html: html, text: text,
+    F: F, note: note, flat: flat, items: items, friendly: friendly, memState: memState, memSev: memSev, swapCls: swapCls, strainCls: strainCls, sevCls: sevCls,
+    post: post,
+    Strip: Strip, liveOf: liveOf, useWatts: useWatts, now: now, current: current, CAP: CAP,
     GiB: GiB, isNum: isNum,
     get last() { return last; },
     onUpdate: function (fn) { listeners.push(fn); if (last) fn(last); },

@@ -482,6 +482,7 @@ function gapSnapshot(base, real, gap) {
     // row. Measured on the text itself. A new line or number format needs its widest value added to `fills` below.
     const columnLook = () => page.evaluate(() => {
       const bad = [], lines = {}, r = document.createRange();
+      let spare = Infinity;
       document.querySelectorAll(".pch").forEach((row) => {
         const name = row.querySelector(".lab").textContent, plot = row.querySelector(".plot").getBoundingClientRect();
         const pr = row.querySelector(".pr"), box = row.getBoundingClientRect();
@@ -492,12 +493,13 @@ function gapSnapshot(base, real, gap) {
           const q = r.getBoundingClientRect(), line = el.getBoundingClientRect(), gap = q.left - plot.right, say = name + " '" + el.textContent + "'";
           if (gap < 4) bad.push(say + " starts " + gap.toFixed(1) + " px after its chart (needs 4; the line is " + q.width.toFixed(1) + " px)");
           if (q.right > right + 0.5 || line.top < box.top || line.bottom > box.bottom || el.scrollWidth > el.clientWidth) bad.push(say + " is cut off");
+          spare = Math.min(spare, line.top - box.top - parseFloat(getComputedStyle(row).borderTopWidth), box.bottom - line.bottom);
           return el.textContent;
         });
       });
       // six rows, each with a line or more: a page that drew nothing must not pass
       if (Object.keys(lines).length !== 6 || Object.keys(lines).some((k) => !lines[k].length)) bad.push("expected six rows with lines, found " + JSON.stringify(lines));
-      return { bad, lines, rows: Array.from(document.querySelectorAll(".pch")).map((x) => x.getBoundingClientRect().height),
+      return { bad, lines, spare, rows: Array.from(document.querySelectorAll(".pch")).map((x) => x.getBoundingClientRect().height),
         scope: document.getElementById("pscope").getBoundingClientRect().height, page: document.body.getBoundingClientRect().height };
     });
     const fill = (f) => { const s = JSON.parse(JSON.stringify(base)); f(s); return s; };
@@ -574,6 +576,9 @@ function gapSnapshot(base, real, gap) {
         Object.keys(f.want).forEach((row) => f.want[row].forEach((t) => { if (got.lines[row].indexOf(t) < 0) missing.push(row + " should say '" + t + "', says '" + got.lines[row].join("', '") + "'"); }));
         check(at + "widest values fit: " + f.name, got.bad.length === 0 && missing.length === 0, got.bad.concat(missing).join("; "));
       }
+      // three lines in a 52 px row: none of them touches the divider above or below (fixed line heights, any font)
+      check(at + "every line of a row's column keeps 2 px or more from the row's dividers, whatever the numbers",
+        seen.every((x) => x.spare >= 2), JSON.stringify(seen.map((x) => x.spare)));
       check(at + "every row is still 52 px and the drop-down the same length, whatever the numbers",
         seen.every((x) => x.rows.length === 6 && x.rows.every((h) => h === 52) && x.scope === 6 * 52 && x.page === plain.page) && plain.page > 400,
         JSON.stringify(seen.map((x) => [x.rows.join(","), x.scope, x.page])));
@@ -710,6 +715,266 @@ function gapSnapshot(base, real, gap) {
         own(tags["5m"]) && own(tags["1h"]) && own(tags["12h"]), JSON.stringify(tags));
     }
     await page.emulateMedia({ colorScheme: null });
+
+    /* ---------- a 2 s tick only touches what changed ---------- */
+    // The same snapshot again adds or removes no element on either page (the drop-down's "Memory by app" used to be
+    // rebuilt every tick: its innerHTML never read back the way it was written). In the window, a tick where one
+    // process's CPU changes keeps every row and changes that one cell; selecting a row keeps the rows too.
+    const churn = (feed) => page.evaluate(async (feed) => {
+      let changed = 0;
+      const mo = new MutationObserver((l) => l.forEach((m) => { if (m.type === "childList") changed += m.addedNodes.length + m.removedNodes.length; }));
+      mo.observe(document.body, { subtree: true, childList: true });
+      window.Vitals.update(JSON.parse(feed));
+      await new Promise((r) => setTimeout(r, 0));
+      mo.disconnect();
+      return changed;
+    }, JSON.stringify(feed));
+    for (const p of ["popover.html", "window.html"]) {
+      await page.goto(url(p));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      const again = await churn(base);
+      check(p.replace(".html", "") + ": the same snapshot again adds or removes nothing on the page", again === 0, again + " nodes added or removed");
+    }
+    const rowsBefore = await page.evaluate(() => { window.__rows = Array.from(document.querySelectorAll("#pb tr[data-id]")); window.__bars = Array.from(document.querySelectorAll("#cores u")); return window.__rows.length; });
+    const oneCpu = JSON.parse(JSON.stringify(base));
+    oneCpu.processes.find((p) => p.name === "Finder").cpuPct = 7.7;
+    oneCpu.cpu.cores[0].pct = 3;
+    await page.evaluate((s) => window.Vitals.update(s), oneCpu);
+    const patched = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#pb tr[data-id]")), bars = Array.from(document.querySelectorAll("#cores u"));
+      return { same: rows.length === window.__rows.length && rows.every((r, i) => r === window.__rows[i]), finder: document.querySelector('#pb tr[data-id="pid:640"] td:nth-child(3)').textContent,
+        bars: bars.length === window.__bars.length && bars.every((b, i) => b === window.__bars[i]), bar0: bars[0].style.height };
+    });
+    check("window: a tick keeps the table's rows and the core bars, and changes only what changed", rowsBefore > 10 && patched.same && patched.finder === "7.7" && patched.bars && patched.bar0 === "3%", JSON.stringify(patched));
+    await page.click('tr[data-id="pid:640"]');
+    const picked = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#pb tr[data-id]"));
+      return { same: rows.every((r, i) => r === window.__rows[i]), sel: rows.filter((r) => r.classList.contains("sel")).map((r) => r.dataset.id) };
+    });
+    check("window: selecting a row keeps the rows and marks that one", picked.same && picked.sel.join() === "pid:640", JSON.stringify(picked));
+    // scrolled or re-sorted, the rows in view are new and right
+    await page.evaluate(() => { document.querySelector('#ph th[data-k="name"]').click(); });
+    const byName = await page.evaluate(() => Array.from(document.querySelectorAll("#pb tr[data-id] td:first-child .t")).slice(0, 3).map((t) => t.textContent));
+    check("window: sorting rebuilds the rows in the new order", byName.join(",") === "bluetoothd,Claude,Claude Code", byName.join(","));
+
+    /* ---------- window: a value macOS won't give ("–") sorts last, whichever way the column is sorted ---------- */
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    const hidden = JSON.parse(JSON.stringify(base));
+    hidden.processes = [rowOf("pid:9001", 9001, "big", "vinnie", 5e9), Object.assign(rowOf("pid:9002", 9002, "rootA", "root", null), { cpuPct: null }),
+      rowOf("pid:9003", 9003, "small", "vinnie", 1e9), Object.assign(rowOf("pid:9004", 9004, "rootB", "root", null), { cpuPct: null })];
+    hidden.processes[0].cpuPct = 0.5; hidden.processes[2].cpuPct = 9;
+    await page.evaluate((s) => window.Vitals.update(s), hidden);
+    const order = () => page.evaluate(() => Array.from(document.querySelectorAll("#pb tr[data-id] .t")).map((t) => t.textContent).join(","));
+    const sorted = { memDown: await order() };
+    await page.click('#ph th[data-k="memBytes"]'); sorted.memUp = await order();
+    await page.click('#ph th[data-k="cpuPct"]'); sorted.cpuDown = await order();
+    await page.click('#ph th[data-k="cpuPct"]'); sorted.cpuUp = await order();
+    check("window: rows with no number sort last, small to large and large to small",
+      sorted.memDown === "big,small,rootA,rootB" && sorted.memUp === "small,big,rootA,rootB" && sorted.cpuDown === "small,big,rootA,rootB" && sorted.cpuUp === "big,small,rootA,rootB", JSON.stringify(sorted));
+
+    /* ---------- hundreds of model dots and very long names: the name stays, only whole dots show ---------- */
+    const crowd = JSON.parse(JSON.stringify(base));
+    const cc = crowd.processes.find((p) => p.id === "group:claude-code");
+    while (cc.children.length < 240) cc.children.push(Object.assign({}, cc.children[cc.children.length % 8], { id: "pid:crowd" + cc.children.length }));
+    cc.memBytes = 50 * G;   // first in "Memory by app"
+    const longName = "Very Long Application Name That Goes On And On Helper (Renderer)";
+    crowd.processes.push(Object.assign(rowOf("pid:9101", 9101, longName, "vinnie", 20 * G), { startedBy: "Claude Code · a-folder-with-a-long-name" }));
+    crowd.processes.push(rowOf("pid:9102", 9102, "מעבד תמלילים ארוך מאוד עם שם ארוך מאוד מאוד מאוד", "vinnie", 19 * G));
+    const nameLook = (sel) => page.evaluate((sel) => {
+      const out = {};
+      document.querySelectorAll(sel).forEach((row) => {
+        const name = row.querySelector(".tn > span, .nmc .t"), box = row.getBoundingClientRect(), dots = Array.from(row.querySelectorAll(".dots .mdot"));
+        const holder = row.querySelector(".dots"), hb = holder ? holder.getBoundingClientRect() : null;
+        const seen = dots.filter((d) => { const b = d.getBoundingClientRect(); return hb && b.top < hb.bottom && b.left >= hb.left - 0.5 && b.right <= hb.right + 0.5; });
+        const half = dots.filter((d) => { const b = d.getBoundingClientRect(); return hb && b.top < hb.bottom && b.left < hb.right && b.right > hb.right + 0.5; });
+        out[name.textContent.slice(0, 12)] = { nameW: Math.round(name.getBoundingClientRect().width), full: name.scrollWidth <= name.clientWidth, cut: name.scrollWidth > name.clientWidth,
+          dir: getComputedStyle(name).direction, dots: dots.length, seen: seen.length, half: half.length, inside: name.getBoundingClientRect().right <= box.right };
+      });
+      return out;
+    }, sel);
+    await page.setViewportSize({ width: 356, height: 900 });
+    await page.goto(url("popover.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    await page.evaluate((s) => window.Vitals.update(s), crowd);
+    const popNames = await nameLook(".top");
+    const popCode = popNames["Claude Code"], popLong = popNames["Very Long Ap"], popRtl = Object.keys(popNames).map((k) => popNames[k]).filter((x) => x.dir === "rtl")[0];
+    const popLen = await page.evaluate(() => document.body.getBoundingClientRect().height);
+    check("popover: 240 model dots leave \"Claude Code\" whole and show only whole dots",
+      popCode && popCode.full && popCode.dots === 240 && popCode.seen >= 10 && popCode.seen < 240 && popCode.half === 0, JSON.stringify(popCode));
+    check("popover: a very long name is cut with \"…\" inside its row, a right-to-left one reads right to left, the drop-down keeps its length",
+      popLong && popLong.cut && popLong.inside && popRtl && popRtl.cut && popRtl.inside && popLen === 601, JSON.stringify([popLong, popRtl, popLen]));
+    await page.setViewportSize({ width: 1100, height: 880 });
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    await page.evaluate((s) => window.Vitals.update(s), crowd);
+    const winNames = await nameLook("#pb tr[data-id]");
+    const winCode = winNames["Claude Code"], winRtl = Object.keys(winNames).map((k) => winNames[k]).filter((x) => x.dir === "rtl")[0];
+    check("window 1100: 240 model dots leave \"Claude Code\" whole and show only whole dots; long and right-to-left names stay in their cell",
+      winCode && winCode.full && winCode.seen >= 10 && winCode.half === 0 && winNames["Very Long Ap"].inside && winRtl && winRtl.inside, JSON.stringify(winNames));
+    await page.setViewportSize({ width: 1280, height: 880 });
+
+    /* ---------- window: names line up; the controls say what they are ---------- */
+    for (const width of [1100, 1280]) {
+      await page.setViewportSize({ width, height: 880 });
+      await page.goto(url("window.html"));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      await page.click('#pb .chev[data-id="group:safari"]');
+      await page.click('#pb .chev[data-id="group:claude-code"]');
+      const lines = await page.evaluate(() => {
+        const left = (el) => { const r = document.createRange(); r.selectNodeContents(el); return Math.round(r.getBoundingClientRect().left * 10) / 10; };
+        const names = (sel) => Array.from(document.querySelectorAll(sel)).map((t) => left(t));
+        return { head: left(document.querySelector('#ph th[data-k="name"]').firstChild), chart: left(document.querySelector("#ch-cpu .nm b")),
+          top: Array.from(new Set(names("#pb tr[data-id]:not(.kid) .t"))), helpers: Array.from(new Set(names('#pb tr.kid[data-id^="pid:12"] .t, #pb tr.kid[data-id="pid:611"] .t'))),
+          sessions: Array.from(new Set(names("#pb tr.kid .mdot + .t"))) };
+      });
+      check("window " + width + ": process names start on the line of the \"Process\" header and the chart names; a helper's or session's name 18 px in",
+        lines.top.length === 1 && Math.abs(lines.top[0] - lines.head) <= 0.5 && Math.abs(lines.head - lines.chart) <= 0.5 && lines.helpers.length === 1 && lines.sessions.length === 1 &&
+        Math.abs(lines.helpers[0] - lines.top[0] - 18) <= 0.5 && lines.sessions[0] === lines.helpers[0], JSON.stringify(lines));
+    }
+    await page.setViewportSize({ width: 1280, height: 880 });
+    const a11y = await page.evaluate(() => {
+      const q = document.getElementById("q"), box = q.closest(".search");
+      const ring0 = getComputedStyle(box).boxShadow; q.focus(); const ring1 = getComputedStyle(box).boxShadow; q.blur();
+      const pressed = () => Array.from(document.querySelectorAll("#range button")).map((b) => b.getAttribute("aria-pressed")).join(",");
+      const before = pressed(); window.Vitals.setRange("1h"); const after = pressed(); window.Vitals.setRange("5m");
+      const sortOf = () => Array.from(document.querySelectorAll("#ph th[aria-sort]")).map((t) => t.dataset.k + " " + t.getAttribute("aria-sort")).join(",");
+      const s0 = sortOf(); document.querySelector('#ph th[data-k="memBytes"]').click(); const s1 = sortOf(); document.querySelector('#ph th[data-k="memBytes"]').click();
+      return { label: q.getAttribute("aria-label"), ring: ring0 !== ring1, before, after, s0, s1 };
+    });
+    check("window: the search field has a name and a ring while typing; the range switch and the sorted column say their state",
+      a11y.label === "Search processes" && a11y.ring && a11y.before === "true,false,false" && a11y.after === "false,true,false" && a11y.s0 === "memBytes descending" && a11y.s1 === "memBytes ascending", JSON.stringify(a11y));
+
+    /* ---------- window: type to search; Escape clears it; arrows move from the search field into the list ---------- */
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    await page.click('tr[data-id="pid:640"]');
+    await page.keyboard.type("safar");
+    const typed = await page.evaluate(() => ({ q: document.getElementById("q").value, focus: document.activeElement.id,
+      rows: Array.from(document.querySelectorAll("#pb tr[data-id]:not(.kid) .t")).map((t) => t.textContent) }));
+    await page.keyboard.press("ArrowDown");
+    const down = await page.evaluate(() => ({ focus: document.activeElement.id, sel: (document.querySelector("#pb tr.sel") || {}).dataset }));
+    await page.keyboard.press("Escape");   // deselects
+    await page.keyboard.press("Meta+f");
+    await page.keyboard.press("Escape");   // clears the search
+    const cleared = await page.evaluate(() => ({ q: document.getElementById("q").value, n: document.querySelectorAll("#pb tr[data-id]").length, focus: document.activeElement.id }));
+    await page.keyboard.press("Meta+1");   // a shortcut is not typed into the search
+    const shortcut = await page.evaluate(() => document.getElementById("q").value);
+    check("window: typing a letter in the list starts a search; ↓ goes back to the list; Escape clears; ⌘ keys are not typed",
+      typed.q === "safar" && typed.focus === "q" && typed.rows.join() === "Safari" && down.focus !== "q" && down.sel && down.sel.id === "group:safari" &&
+      cleared.q === "" && cleared.n > 10 && cleared.focus !== "q" && shortcut === "", JSON.stringify([typed, down, cleared, shortcut]));
+
+    /* ---------- any field may be null (DATA.md): no page throws, whatever is missing ---------- */
+    // Each block missing, each field of each block null, every chart series empty (the first sample after launch),
+    // no processes, and a process row with nothing but its id. Vitals.update catches a page's error and logs it,
+    // so the console is what is read here.
+    const holes = [];
+    const blank = (f) => { const s = JSON.parse(JSON.stringify(base)); f(s); return s; };
+    ["host", "memory", "strain", "cpu", "gpu", "energy", "disk", "network", "live", "long", "totals", "processes"].forEach((k) => {
+      holes.push(["no " + k, blank((s) => { s[k] = null; })]);
+      if (base[k] && typeof base[k] === "object" && !Array.isArray(base[k])) holes.push(["every " + k + " field null", blank((s) => { Object.keys(s[k]).forEach((f) => { s[k][f] = null; }); })]);
+    });
+    holes.push(["every chart series empty", blank((s) => { Object.keys(s.live).forEach((k) => { if (k !== "stepSec") s.live[k] = []; }); Object.keys(s.long).forEach((k) => { if (k !== "stepSec") s.long[k] = []; }); })]);
+    holes.push(["no processes", blank((s) => { s.processes = []; s.totals = { processes: 0, threads: 0 }; })]);
+    holes.push(["a process and a session with only an id, null loads", blank((s) => { s.processes.push({ id: "pid:1234" }); s.processes[1].children.push({ id: "pid:1235", kind: "session" }); s.cpu.load = [null, null, null]; })]);
+    const logged = [];
+    page.on("console", (m) => { if (m.type() === "error") logged.push(m.text()); });
+    const broke = [];
+    for (const p of ["window.html", "popover.html", "help.html"]) {
+      await page.goto(url(p));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      for (const [name, s] of holes) {
+        logged.length = 0; const errs = errors.length;
+        for (const rg of p === "window.html" ? ["5m", "12h"] : ["5m"]) {
+          await page.evaluate(([s, rg]) => { if (window.Vitals.setRange) window.Vitals.setRange(rg); window.Vitals.update(s); }, [s, rg]);
+          if (p === "window.html") {   // hover, select and search with it too
+            await page.evaluate(() => {
+              const plot = document.querySelector("#ch-cpu .plot"), r = plot.getBoundingClientRect();
+              document.getElementById("scope").dispatchEvent(new MouseEvent("mousemove", { clientX: r.left + plot.clientWidth / 2, clientY: r.top + 5, bubbles: true }));
+              const tr = document.querySelector("#pb tr[data-id]"); if (tr) tr.click();
+              const q = document.getElementById("q"); q.value = "a"; q.dispatchEvent(new Event("input")); q.value = ""; q.dispatchEvent(new Event("input"));
+              document.getElementById("scope").dispatchEvent(new MouseEvent("mouseleave"));
+              window.Vitals.setRange("5m");
+            });
+          }
+        }
+        await page.waitForTimeout(30);   // console messages arrive a moment after the call that logged them
+        if (logged.length || errors.length > errs) broke.push(p + " / " + name + ": " + logged.concat(errors.slice(errs)).join(" | "));
+        errors.length = errs;
+      }
+    }
+    check("pages: no page throws when a block, a field or a chart series is missing, or there are no processes", broke.length === 0, broke.join("; "));
+
+    /* ---------- window.html?range=12h opens on 12 hours (previews and screenshots) ---------- */
+    await page.goto(url("window.html") + "&range=12h");
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    const asked = await page.evaluate(() => ({ on: document.querySelector("#range button.on").dataset.r, axis: document.getElementById("axis").textContent.slice(0, 4),
+      foot: document.getElementById("footR").textContent }));
+    check("window: ?range=12h opens on the 12-hour charts", asked.on === "12h" && asked.axis === "12 h" && /12 hours/.test(asked.foot), JSON.stringify(asked));
+
+    /* ---------- sample.js (the browser's fake feed) has the real feed's fields, as DATA.md lists them ---------- */
+    const FEED = {
+      host: "model chip pCores eCores gpuCores memBytes os uptimeSec user",
+      memory: "totalBytes usedBytes appBytes wiredBytes compressedBytes cachedBytes freeBytes pressurePct level swapUsedBytes swapTotalBytes swapOutBytesSinceBoot",
+      strain: "memory swap cpu gpu heat disk", cpu: "totalPct userPct systemPct idlePct cores load", gpu: "pct rendererPct tilerPct memBytes",
+      energy: "batteryPct pluggedIn charging fullyCharged adapterWatts cycles healthPct minutesLeft thermal fanRPM impact watts batteryW",
+      disk: "volume totalBytes usedBytes freeBytes readBps writeBps readTodayBytes writtenTodayBytes",
+      network: "iface inBps outBps packetsInPs packetsOutPs inTodayBytes outTodayBytes",
+      live: "stepSec pressurePct swapUsedBytes memUsedPct memStrain cpuUserPct cpuSystemPct gpuPct diskReadBps diskWriteBps netInBps netOutBps energyImpact powerW",
+      long: "stepSec pressurePct swapUsedBytes memUsedPct memStrain cpuUserPct cpuSystemPct gpuPct diskReadBps diskWriteBps netInBps netOutBps energyImpact powerW",
+      totals: "processes threads",
+    };
+    const PROC = "id pid name kind user memBytes cpuPct cpuTimeSec threads energy diskReadBps diskWriteBps netInBps netOutBps started", PROC_MAY = "model note startedBy children";
+    const drift = [];
+    Object.keys(FEED).forEach((k) => {
+      const want = FEED[k].split(" ").sort().join(" "), got = Object.keys(base[k] || {}).sort().join(" ");
+      if (want !== got) drift.push(k + ": sample has '" + got + "', DATA.md lists '" + want + "'");
+    });
+    const allProcs = []; (function walk(list) { (list || []).forEach((p) => { allProcs.push(p); walk(p.children); }); })(base.processes);
+    allProcs.forEach((p) => {
+      const keys = Object.keys(p), missing = PROC.split(" ").filter((k) => keys.indexOf(k) < 0), extra = keys.filter((k) => (PROC + " " + PROC_MAY).split(" ").indexOf(k) < 0);
+      if (missing.length || extra.length) drift.push(p.name + ": missing " + missing.join(",") + " extra " + extra.join(","));
+    });
+    const topKeys = Object.keys(base).sort().join(" ");
+    check("sample feed: every block and process row has the fields DATA.md lists, and no others",
+      drift.length === 0 && topKeys === "cpu disk energy gpu host live long memory network processes strain time totals", drift.concat([topKeys]).join("; "));
+
+    /* ---------- window: the hover time on the axis never sits on an axis label ---------- */
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    const axisAt = (frac) => page.evaluate((frac) => {
+      const plot = document.querySelector("#ch-cpu .plot"), r = plot.getBoundingClientRect();
+      if (frac == null) document.getElementById("scope").dispatchEvent(new MouseEvent("mouseleave"));
+      else document.getElementById("scope").dispatchEvent(new MouseEvent("mousemove", { clientX: r.left + frac * plot.clientWidth, clientY: r.top + 5, bubbles: true }));
+      const ht = document.getElementById("htime"), hb = ht.getBoundingClientRect(), seen = (el) => getComputedStyle(el).visibility !== "hidden";
+      const labs = Array.from(document.querySelectorAll("#axis span:not(.htime)"));
+      return { time: ht.style.display === "none" ? null : ht.textContent, shown: labs.filter(seen).length, all: labs.length,
+        hit: labs.filter((l) => { const b = l.getBoundingClientRect(); return seen(l) && b.right > hb.left && b.left < hb.right; }).map((l) => l.textContent),
+        baseline: Math.abs(hb.top - labs[1].getBoundingClientRect().top) };
+    }, frac);
+    const axisLook = [];
+    for (const f of [0.62, 0.6, 0.4, 0.2, 0.01, 0.99]) axisLook.push(await axisAt(f));
+    const axisOff = await axisAt(null);
+    check("window: the hover time hides the axis labels under it, sits on their line, and they all come back",
+      axisLook.every((a) => a.time && a.hit.length === 0 && a.shown < a.all && a.baseline < 0.5) && axisOff.time === null && axisOff.shown === axisOff.all, JSON.stringify(axisLook.concat([axisOff])));
+
+    /* ---------- window: ⌘⌫ in the search field deletes text, not a process; Tab stays on the Quit sheet ---------- */
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    await page.click('tr[data-id="pid:733"]');   // Messages: the user's own, so it can be quit
+    await page.keyboard.press("Meta+f");
+    await page.keyboard.type("mess");
+    await page.keyboard.press("Meta+Backspace");
+    const inField = await page.evaluate(() => ({ sheet: !document.getElementById("veil").hidden }));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Meta+Backspace");   // from the list it asks
+    const askedQuit = await page.evaluate(() => ({ sheet: !document.getElementById("veil").hidden, focus: document.activeElement.id }));
+    const tabs = [];
+    for (let i = 0; i < 3; i++) { await page.keyboard.press("Tab"); tabs.push(await page.evaluate(() => document.activeElement.id)); }
+    await page.keyboard.press("Escape");
+    const closed = await page.evaluate(() => document.getElementById("veil").hidden);
+    check("window: ⌘⌫ in the search field never asks to quit; from the list it does, and Tab stays on the sheet's buttons",
+      !inField.sheet && askedQuit.sheet && askedQuit.focus === "qYes" && tabs.join() === "qNo,qYes,qNo" && closed, JSON.stringify([inField, askedQuit, tabs, closed]));
 
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {

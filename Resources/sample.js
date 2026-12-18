@@ -6,11 +6,13 @@
   function sess(folder, model, mb, cpu, t) {
     return { id: "pid:" + folder, pid: 4000 + folder.length * 7, name: folder, kind: "session", user: "vinnie", model: model,
       memBytes: mb * M, cpuPct: cpu, cpuTimeSec: t, threads: 17, energy: cpu * 0.7,
-      diskReadBps: 0, diskWriteBps: 1e5, netInBps: 28e3, netOutBps: 8e3 };
+      diskReadBps: 0, diskWriteBps: 1e5, netInBps: 28e3, netOutBps: 8e3, started: String((4000 + folder.length * 7) * 1000003) };
   }
   function proc(pid, name, kind, user, mem, cpu, t, thr, en, dr, dw, ni, no, kids) {
     return { id: (typeof pid === "string" ? "group:" : "pid:") + pid, pid: typeof pid === "string" ? 611 : pid, name: name, kind: kind, user: user, memBytes: mem, cpuPct: cpu, cpuTimeSec: t,
-      threads: thr, energy: en, diskReadBps: dr, diskWriteBps: dw, netInBps: ni, netOutBps: no, children: kids || [] };
+      threads: thr, energy: en, diskReadBps: dr, diskWriteBps: dw, netInBps: ni, netOutBps: no, children: kids || [],
+      // when it started (mach ticks, a string), handed back with quitProcess; null for root's and other users' (DATA.md)
+      started: user === "vinnie" ? String((typeof pid === "string" ? 611 : pid) * 1000003) : null };
   }
   var sessions = [
     sess("claude-meter", "Sonnet", 340, 2.1, 6500), sess("nhl-gm-tool", "Opus", 310, 9.0, 18764),
@@ -44,13 +46,13 @@
     totals: { processes: 712, threads: 4812 },
     processes: [
       { id: "group:claude", pid: 812, name: "Claude", kind: "app", user: "vinnie", memBytes: 11.5 * G, cpuPct: 43.1, cpuTimeSec: 220279,
-        threads: 182, energy: 40.1, diskReadBps: 3.1e6, diskWriteBps: 6.2e6, netInBps: 1.12e6, netOutBps: 120e3, children: [
+        threads: 182, energy: 40.1, diskReadBps: 3.1e6, diskWriteBps: 6.2e6, netInBps: 1.12e6, netOutBps: 120e3, started: "812002436", children: [
           proc(990, "Sandbox virtual machine", "process", "vinnie", 10.1 * G, 41.0, 211212, 38, 38.2, 2.8e6, 5.9e6, 1.1e6, 96e3),
           Object.assign(proc(812, "Claude", "app", "vinnie", 0.62 * G, 1.2, 6067, 64, 1.1, 0.2e6, 0.2e6, 10e3, 14e3), { note: "the app itself" }),
           proc(813, "Claude Helper (Renderer)", "process", "vinnie", 0.51 * G, 0.6, 2000, 40, 0.5, 0.1e6, 0.1e6, 5e3, 6e3),
           proc(814, "Claude Helper (GPU)", "process", "vinnie", 0.27 * G, 0.3, 1000, 40, 0.3, 0, 0, 5e3, 4e3)] },
       { id: "group:claude-code", pid: null, name: "Claude Code", kind: "group", user: "vinnie", memBytes: sum("memBytes"), cpuPct: 18.5,
-        cpuTimeSec: sum("cpuTimeSec"), threads: 136, energy: 11.8, diskReadBps: 0.4e6, diskWriteBps: 0.9e6, netInBps: 220e3, netOutBps: 64e3, children: sessions },
+        cpuTimeSec: sum("cpuTimeSec"), threads: 136, energy: 11.8, diskReadBps: 0.4e6, diskWriteBps: 0.9e6, netInBps: 220e3, netOutBps: 64e3, started: null, children: sessions },
       proc(0, "kernel_task", "process", "root", 1.9 * G, 8.0, 148702, 612, 5.2, 6.1e6, 24.8e6, 0, 0),
       proc("safari", "Safari", "app", "vinnie", 1.62 * G, 12.0, 35050, 96, 14.0, 1.2e6, 0.8e6, 900e3, 60e3, [
         proc(1201, "Safari Web Content", "process", "vinnie", 0.74 * G, 6.2, 12001, 21, 6.1, 0.2e6, 0.1e6, 400e3, 20e3),
