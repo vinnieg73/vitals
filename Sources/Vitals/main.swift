@@ -69,6 +69,12 @@ enum Flags {
         }
         return nil
     }
+
+    /// Whether a Vitals started with `args` is the menu bar app (no option, or the menu bar's own test options), not
+    /// a command-line run (--dump, --render, --soak, --selftest...) that never shows in the menu bar.
+    static func isMenuBarApp(_ args: [String]) -> Bool {
+        !args.dropFirst().contains { $0.hasPrefix("--") && $0 != "--status-log" && $0 != "--status-test" }
+    }
 }
 
 let args = CommandLine.arguments
@@ -104,6 +110,14 @@ MainActor.assumeIsolated {
         app.delegate = r
         withExtendedLifetime(r) { app.run() }
     } else {
+        // Already in the menu bar (another copy, or this one opened again from somewhere else): leave it to the copy
+        // that was there first, quietly, instead of a second icon. A --status-log test copy says so and fails.
+        if let first = AppDelegate.olderCopy() {
+            let note = "Vitals: another copy is already running (pid \(first)); this one quits"
+            NSLog("%@", note)
+            FileHandle.standardError.write(Data((note + "\n").utf8))
+            exit(args.contains("--status-log") ? 1 : 0)
+        }
         let delegate = AppDelegate()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }

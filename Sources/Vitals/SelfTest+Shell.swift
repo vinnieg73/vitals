@@ -7,6 +7,7 @@ import ServiceManagement
 extension SelfTest {
     static func shellChecks() {
         arguments()
+        oneCopy()
     }
 
     /// A wrong or missing argument stops with a message (exit 2) and never starts the menu bar app.
@@ -36,5 +37,25 @@ extension SelfTest {
         check("args: --login-status prints the status's own name",
               AppDelegate.loginStatusName(.enabled) == "enabled" && AppDelegate.loginStatusName(.requiresApproval) == "requiresApproval"
               && AppDelegate.loginStatusName(.notRegistered) == "notRegistered" && AppDelegate.loginStatusName(.notFound) == "notFound")
+    }
+
+    /// A second Vitals in the menu bar leaves it to the first instead of showing a second icon.
+    private static func oneCopy() {
+        typealias A = AppDelegate
+        check("one copy: a menu bar copy runs from its own options", Flags.isMenuBarApp(["/Applications/Vitals.app/Contents/MacOS/Vitals"])
+              && Flags.isMenuBarApp(["Vitals", "--status-log", "--status-test"]) && Flags.isMenuBarApp(["Vitals", "-psn_0_12345"]))
+        check("one copy: --render, --soak, --selftest and --dump runs aren't in the menu bar", !Flags.isMenuBarApp(["Vitals", "--render", "window", "o.png"])
+              && !Flags.isMenuBarApp(["Vitals", "--soak", "6"]) && !Flags.isMenuBarApp(["Vitals", "--selftest"]) && !Flags.isMenuBarApp(["Vitals", "--dump"]))
+        check("one copy: a newer launch leaves it to the copy that started first",
+              A.handsOver(to: 100, args: ["Vitals"], started: 5_000, me: 200, myStart: 9_000))
+        check("one copy: ...and the first copy never leaves it to a newer one",
+              !A.handsOver(to: 200, args: ["Vitals"], started: 9_000, me: 100, myStart: 5_000))
+        check("one copy: a render, soak or selftest running doesn't count",
+              !A.handsOver(to: 100, args: ["Vitals", "--soak", "6"], started: 5_000, me: 200, myStart: 9_000))
+        check("one copy: a copy whose options can't be read doesn't count", !A.handsOver(to: 100, args: nil, started: 5_000, me: 200, myStart: 9_000))
+        check("one copy: two started at the same moment, exactly one stays",
+              A.handsOver(to: 100, args: ["Vitals"], started: 7, me: 200, myStart: 7) != A.handsOver(to: 200, args: ["Vitals"], started: 7, me: 100, myStart: 7)
+              && A.handsOver(to: 100, args: ["Vitals"], started: nil, me: 200, myStart: nil) != A.handsOver(to: 200, args: ["Vitals"], started: nil, me: 100, myStart: nil))
+        check("one copy: never itself", !A.handsOver(to: getpid(), args: ["Vitals"], started: 1, me: getpid(), myStart: 2))
     }
 }

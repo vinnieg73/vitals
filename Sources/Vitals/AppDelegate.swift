@@ -132,6 +132,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         }
     }
 
+    /// The pid of a Vitals already in the menu bar for this user that this launch should leave the job to, if any:
+    /// two would put two icons in the menu bar and both keep the history file. Command-line runs (--render, --soak,
+    /// --selftest...) don't count, and of two copies only the newer one steps aside, so two started at the same
+    /// moment can't both quit.
+    static func olderCopy() -> pid_t? {
+        guard let id = Bundle.main.bundleIdentifier else { return nil }
+        let me = getpid(), myStart = ProcessSampler.startTime(me)
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).map(\.processIdentifier).first { pid in
+            pid > 0 && pid != me && handsOver(to: pid, args: ProcessSampler.argv(pid), started: ProcessSampler.startTime(pid),
+                                              me: me, myStart: myStart)
+        }
+    }
+
+    /// Whether this copy (`me`, started at `myStart`) should leave the menu bar to the copy `pid`.
+    nonisolated static func handsOver(to pid: pid_t, args: [String]?, started: UInt64?, me: pid_t, myStart: UInt64?) -> Bool {
+        guard pid != me, let args, Flags.isMenuBarApp(args) else { return false }
+        guard let started, let myStart, started != myStart else { return pid < me }
+        return started < myStart
+    }
+
     /// Screens asleep (also the lid shut with the Mac kept awake) or the screen locked: Vitals keeps sampling every
     /// 2 s (Vinnie, 2026-10-31), so the charts have no gap when the lid opens. Only another user's session in front
     /// slows the sampler to once a minute (none of it is his to see).
