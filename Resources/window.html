@@ -284,14 +284,17 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
       ht.style.display = "block"; ht.style.left = (plotLeft + px).toFixed(1) + "px";
       ht.textContent = ago(secs);
     }
-    CH.forEach(function (c) {
+    // all six labels are written, then measured, then placed: one layout, not one per chart
+    var shown = CH.filter(function (c) {
       var i = c.strip.index(px), tg = c.htag;
-      if (i < 0) { tg.style.display = "none"; return; }
-      tg.textContent = c.tag(i);
+      if (i < 0) { tg.style.display = "none"; return false; }
+      V.text(tg, c.tag(i));
       tg.className = "htag " + (c.tagCls ? c.tagCls(i) : "");
       tg.style.display = "block";
-      var tw = tg.offsetWidth;
-      tg.style.left = (px + 6 + tw > w ? px - 6 - tw : px + 6).toFixed(1) + "px";
+      return true;
+    });
+    shown.map(function (c) { return c.htag.offsetWidth; }).forEach(function (tw, k) {
+      shown[k].htag.style.left = (px + 6 + tw > w ? px - 6 - tw : px + 6).toFixed(1) + "px";
     });
   }
   // how long ago a chart slot is: "−1:30" on the 5-minute charts, "−45 min" / "−2 h 05 min" on the long ones
@@ -315,48 +318,62 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     var m = s.memory || {}, c = s.cpu || {}, g = s.gpu || {}, d = s.disk || {}, n = s.network || {}, e = s.energy || {}, h = s.host || {}, t = s.totals || {};
     var ms = V.memState(s), swapCls = V.swapCls(s);
 
-    $("sub-mem").textContent = F.gbShort(m.totalBytes || h.memBytes);
+    V.text($("sub-mem"), F.gbShort(m.totalBytes || h.memBytes));
     var used = V.now(m.totalBytes && isNum(m.usedBytes) ? m.usedBytes / m.totalBytes * 100 : null, L.memUsedPct);
-    BY.mem.ro.innerHTML = bigOne(F.pct(used), "%", "Used · " + F.gb(m.usedBytes) + " GB", sevCls(ms)) +
+    V.html(BY.mem.ro, bigOne(F.pct(used), "%", "Used · " + F.gb(m.usedBytes) + " GB", sevCls(ms)) +
       kv([["Pressure", u(F.pct(V.now(m.pressurePct, L.pressurePct)), "%"), sevCls(ms)], ["Cached", u(F.gb(m.cachedBytes), "GB")],
         ["Swap", u(swapGb(m.swapUsedBytes), "GB") + "<small> / " + swapGb(m.swapTotalBytes) + "</small>", swapCls]]) +
-      kv([["App", u(F.gb(m.appBytes), "GB")], ["Wired", u(F.gb(m.wiredBytes), "GB")], ["Compressed", u(F.gb(m.compressedBytes), "GB")]]);
+      kv([["App", u(F.gb(m.appBytes), "GB")], ["Wired", u(F.gb(m.wiredBytes), "GB")], ["Compressed", u(F.gb(m.compressedBytes), "GB")]]));
 
     var cores = c.cores || [], P = cores.filter(function (k) { return k.kind === "P"; }), E = cores.filter(function (k) { return k.kind !== "P"; });
     var np = P.length || h.pCores, ne = E.length || h.eCores;
-    $("sub-cpu").textContent = np || ne ? (np || 0) + " P + " + (ne || 0) + " E cores" : "";
-    function bars(a) { return a.map(function (k) { return '<i><u style="height:' + Math.max(0, Math.min(100, k.pct || 0)).toFixed(0) + '%"></u></i>'; }).join(""); }
-    $("cores").innerHTML = bars(P) + (P.length && E.length ? '<i class="gap"></i>' : "") + bars(E);
+    V.text($("sub-cpu"), np || ne ? (np || 0) + " P + " + (ne || 0) + " E cores" : "");
+    coreBars(P, E);
     var user = V.now(c.userPct, L.cpuUserPct), sys = V.now(c.systemPct, L.cpuSystemPct);
     var tot = isNum(c.totalPct) ? c.totalPct : isNum(user) && isNum(sys) ? user + sys : null;
-    BY.cpu.ro.innerHTML = bigOne(F.pct(tot), "%", "Total") +
+    V.html(BY.cpu.ro, bigOne(F.pct(tot), "%", "Total") +
       kv([["User", u(F.pct(user, 1), "%")], ["System", u(F.pct(sys, 1), "%")], ["Idle", u(F.pct(isNum(c.idlePct) ? c.idlePct : isNum(tot) ? 100 - tot : null, 1), "%")]]) +
-      kv([["Load", (c.load || []).map(load).join("&nbsp; ") || "–"], ["Threads", F.int(t.threads)], ["Processes", F.int(t.processes)]]);
+      kv([["Load", (c.load || []).map(load).join("&nbsp; ") || "–"], ["Threads", F.int(t.threads)], ["Processes", F.int(t.processes)]]));
 
-    $("sub-gpu").textContent = h.gpuCores ? h.gpuCores + " cores" : "";
-    BY.gpu.ro.innerHTML = '<div><div class="big">' + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></div></div>" +
-      kv([["Pixels", u(F.pct(g.rendererPct), "%")], ["Shapes", u(F.pct(g.tilerPct), "%")]]) + kv([["Memory", u(F.gb(g.memBytes, 1), "GB")]]);
+    V.text($("sub-gpu"), h.gpuCores ? h.gpuCores + " cores" : "");
+    V.html(BY.gpu.ro, '<div><div class="big">' + F.pct(V.now(g.pct, L.gpuPct)) + "<small>%</small></div></div>" +
+      kv([["Pixels", u(F.pct(g.rendererPct), "%")], ["Shapes", u(F.pct(g.tilerPct), "%")]]) + kv([["Memory", u(F.gb(g.memBytes, 1), "GB")]]));
 
-    $("sub-disk").textContent = d.volume || "";
-    BY.disk.ro.innerHTML = bigTwo(V.now(d.readBps, L.diskReadBps), "read", V.now(d.writeBps, L.diskWriteBps), "write") +
+    V.text($("sub-disk"), d.volume || "");
+    V.html(BY.disk.ro, bigTwo(V.now(d.readBps, L.diskReadBps), "read", V.now(d.writeBps, L.diskWriteBps), "write") +
       kv([["Read today", dec(d.readTodayBytes, true)], ["Written today", dec(d.writtenTodayBytes, true)], ["Swapped out", swappedOut(m.swapOutBytesSinceBoot)]]) +
-      kv([["Free", dec(d.freeBytes)], ["Used", dec(d.usedBytes)], ["Capacity", dec(d.totalBytes)]]);
+      kv([["Free", dec(d.freeBytes)], ["Used", dec(d.usedBytes)], ["Capacity", dec(d.totalBytes)]]));
 
-    $("sub-net").textContent = n.iface || "";
-    BY.net.ro.innerHTML = bigTwo(V.now(n.inBps, L.netInBps), "in", V.now(n.outBps, L.netOutBps), "out") +
+    V.text($("sub-net"), n.iface || "");
+    V.html(BY.net.ro, bigTwo(V.now(n.inBps, L.netInBps), "in", V.now(n.outBps, L.netOutBps), "out") +
       kv([["Packets in/s", F.int(n.packetsInPs)], ["Packets out/s", F.int(n.packetsOutPs)]]) +
-      kv([["Received today", dec(n.inTodayBytes, true)], ["Sent today", dec(n.outTodayBytes, true)]]);
+      kv([["Received today", dec(n.inTodayBytes, true)], ["Sent today", dec(n.outTodayBytes, true)]]));
 
     var thermal = { nominal: "Nominal", fair: "Fair", serious: "Serious", critical: "Critical" }[e.thermal] || "–";
     var hasBatt = isNum(e.batteryPct);
-    $("sub-energy").textContent = e.pluggedIn ? (e.adapterWatts ? "On " + e.adapterWatts + " W charger" : "On power") : hasBatt ? "On battery" : "";
+    V.text($("sub-energy"), e.pluggedIn ? (e.adapterWatts ? "On " + e.adapterWatts + " W charger" : "On power") : hasBatt ? "On battery" : "");
     var pw = useW ? V.now(e.watts, L.powerW) : V.now(e.impact, L.energyImpact);
-    BY.energy.ro.innerHTML = bigOne(isNum(pw) ? pw.toFixed(1) : "–", useW ? "W" : "", useW ? "Power draw, whole Mac" : "Energy score") +
+    V.html(BY.energy.ro, bigOne(isNum(pw) ? pw.toFixed(1) : "–", useW ? "W" : "", useW ? "Power draw, whole Mac" : "Energy score") +
       // plugged in, what goes into the battery takes the Time left row (that's only a what-if then), so both columns stay 3 rows
       kv([hasBatt && ["Battery", u(F.pct(e.batteryPct), "%")],
         e.pluggedIn && isNum(e.batteryW) ? ["To battery", u(Math.round(e.batteryW), "W")] : hasBatt && ["Time left", isNum(e.minutesLeft) ? F.hm(e.minutesLeft).replace(" min", " m") : "–"], ["Thermal", thermal]]) +
       kv([hasBatt && ["Health", u(F.pct(e.healthPct), "%")], hasBatt && ["Cycles", F.int(e.cycles)],
-        isNum(e.fanRPM) && ["Fan", e.fanRPM > 0 ? u(F.int(e.fanRPM), "rpm") : "Off"]]);
+        isNum(e.fanRPM) && ["Fan", e.fanRPM > 0 ? u(F.int(e.fanRPM), "rpm") : "Off"]]));
+  }
+  // one small bar per core, P cores, a gap, E cores. The bars are made once and only their heights change after.
+  var coreKey = "";
+  function coreBars(P, E) {
+    var key = P.length + "+" + E.length, box = $("cores");
+    if (key !== coreKey) {
+      coreKey = key;
+      function bars(n) { return new Array(n + 1).join("<i><u></u></i>"); }
+      box.innerHTML = bars(P.length) + (P.length && E.length ? '<i class="gap"></i>' : "") + bars(E.length);
+    }
+    var us = box.querySelectorAll("u");
+    P.concat(E).forEach(function (k, i) {
+      var hgt = Math.max(0, Math.min(100, (k && k.pct) || 0)).toFixed(0) + "%";
+      if (us[i].style.height !== hgt) us[i].style.height = hgt;
+    });
   }
   // decimal GB like Finder, number then a quiet unit; TB from 1,000 GB. `tight`: the four totals for today, which
   // sit beside long labels ("Received today"): whole GB from 100 GB. Every form fits its cell (scripts/test-pages.js
@@ -420,12 +437,15 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     var by = p.startedBy ? '<span class="by">' + F.esc(p.startedBy) + "</span>" : "";
     return '<div class="nmc">' + chev + lead + '<span class="t">' + F.esc(p.name) + "</span>" + dots + by + "</div>";
   }
-  function rowHtml(p, kid, i) {
-    var cls = (kid ? "kid" : "") + (i % 2 ? " odd" : "") + (p.id === selected ? " sel" : "");
-    return '<tr data-id="' + F.esc(p.id) + '" class="' + cls + '">' + cols.map(function (c) {
-      var tc = (dim(p, c.k) ? "z" : "") + (c.k === "user" ? " u" : "") + (c.k === sortK && c.k !== "name" && c.k !== "user" ? " s" : "");
-      return '<td class="' + tc + '">' + (c.k === "name" ? nameCell(p, kid) : cell(p, c.k)) + "</td>";
-    }).join("") + "</tr>";
+  // a row as its parts: the row's class and each cell's class and HTML (renderRows compares them with the last ones)
+  function rowParts(p, kid, i) {
+    return { id: p.id, cls: (kid ? "kid" : "") + (i % 2 ? " odd" : "") + (p.id === selected ? " sel" : ""), cells: cols.map(function (c) {
+      return [(dim(p, c.k) ? "z" : "") + (c.k === "user" ? " u" : "") + (c.k === sortK && c.k !== "name" && c.k !== "user" ? " s" : ""),
+        c.k === "name" ? nameCell(p, kid) : cell(p, c.k)];
+    }) };
+  }
+  function rowHtml(r) {
+    return '<tr data-id="' + F.esc(r.id) + '" class="' + r.cls + '">' + r.cells.map(function (c) { return '<td class="' + c[0] + '">' + c[1] + "</td>"; }).join("") + "</tr>";
   }
   function renderHead() {
     $("ph").innerHTML = cols.map(function (c) {
@@ -434,18 +454,33 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     }).join("");
   }
   // Only the rows in view (plus a margin) are built; spacer rows stand in for the rest.
-  // Rebuilding all ~700 rows every 2 s kept thousands of dead DOM nodes waiting on WebKit's GC.
-  var ROW_H = 24, kidOf = {};
+  // Rebuilding all ~700 rows every 2 s kept thousands of dead DOM nodes waiting on WebKit's GC. And when the same
+  // rows are in view as last time (most ticks), only the cells whose text or class changed are touched, so a tick
+  // makes a few text nodes instead of ~45 new rows of 11 cells.
+  var ROW_H = 24, kidOf = {}, built = { key: null, rows: [] };
   function renderRows() {
     if (!snap) return;
-    var sc = $("scroll");
+    var sc = $("scroll"), pb = $("pb");
     var first = Math.max(0, Math.floor(sc.scrollTop / ROW_H) - 8);
     var last = Math.min(visible.length, Math.ceil((sc.scrollTop + sc.clientHeight) / ROW_H) + 8);
-    var out = [];
-    if (first) out.push('<tr class="pad" style="height:' + first * ROW_H + 'px"></tr>');
-    for (var i = first; i < last; i++) out.push(rowHtml(visible[i], kidOf[visible[i].id], i));
-    if (last < visible.length) out.push('<tr class="pad" style="height:' + (visible.length - last) * ROW_H + 'px"></tr>');
-    $("pb").innerHTML = out.join("");
+    var rows = [], i;
+    for (i = first; i < last; i++) rows.push(rowParts(visible[i], kidOf[visible[i].id], i));
+    var key = first + "|" + (visible.length - last) + "|" + rows.map(function (r) { return r.id; }).join("\n");
+    if (key === built.key) {
+      var trs = pb.querySelectorAll("tr[data-id]");
+      rows.forEach(function (r, k) {
+        var was = built.rows[k], tr = trs[k];
+        if (was.cls !== r.cls) tr.className = r.cls;
+        r.cells.forEach(function (c, j) {
+          if (was.cells[j][0] !== c[0]) tr.cells[j].className = c[0];
+          if (was.cells[j][1] !== c[1]) tr.cells[j].innerHTML = c[1];
+        });
+      });
+    } else {
+      pb.innerHTML = (first ? '<tr class="pad" style="height:' + first * ROW_H + 'px"></tr>' : "") + rows.map(rowHtml).join("") +
+        (last < visible.length ? '<tr class="pad" style="height:' + (visible.length - last) * ROW_H + 'px"></tr>' : "");
+    }
+    built = { key: key, rows: rows };
   }
   function renderTable() {
     if (!snap) return;
@@ -461,8 +496,9 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     });
     renderRows();
     var total = (snap.totals || {}).processes || V.flat(snap.processes).filter(function (p) { return !(p.children && p.children.length); }).length;
-    $("pcount").textContent = query ? F.int(visible.length) + " / " + F.int(total) : F.int(total);
-    $("q").placeholder = "Search " + F.int(total) + " processes";
+    V.text($("pcount"), query ? F.int(visible.length) + " / " + F.int(total) : F.int(total));
+    var ph = "Search " + F.int(total) + " processes";
+    if ($("q").placeholder !== ph) $("q").placeholder = ph;
     renderQuit();
   }
   function findProc(id) {
@@ -580,11 +616,9 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     renderTable();
     var h = s.host || {};
     var host = [h.model, (h.chip || "").replace(/^Apple /, ""), h.memBytes ? F.gbShort(h.memBytes) : null, h.os].filter(Boolean).join(" · ");
-    if ($("host").textContent !== host) $("host").textContent = host;
-    var up = h.uptimeSec ? "Up " + F.uptime(h.uptimeSec) : "";
-    if ($("footL").textContent !== up) $("footL").textContent = up;
-    var right = "Every " + (((s.live || {}).stepSec) || 2) + " s · " + RANGES[range].foot;
-    if ($("footR").textContent !== right) $("footR").textContent = right;
+    V.text($("host"), host);
+    V.text($("footL"), h.uptimeSec ? "Up " + F.uptime(h.uptimeSec) : "");
+    V.text($("footR"), "Every " + (((s.live || {}).stepSec) || 2) + " s · " + RANGES[range].foot);
   });
   // the range switch: every chart takes the new width and gridlines, then redraws from the last snapshot
   function setRange(r) {

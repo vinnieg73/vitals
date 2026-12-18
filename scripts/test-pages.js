@@ -711,6 +711,47 @@ function gapSnapshot(base, real, gap) {
     }
     await page.emulateMedia({ colorScheme: null });
 
+    /* ---------- a 2 s tick only touches what changed ---------- */
+    // The same snapshot again adds or removes no element on either page (the drop-down's "Memory by app" used to be
+    // rebuilt every tick: its innerHTML never read back the way it was written). In the window, a tick where one
+    // process's CPU changes keeps every row and changes that one cell; selecting a row keeps the rows too.
+    const churn = (feed) => page.evaluate(async (feed) => {
+      let changed = 0;
+      const mo = new MutationObserver((l) => l.forEach((m) => { if (m.type === "childList") changed += m.addedNodes.length + m.removedNodes.length; }));
+      mo.observe(document.body, { subtree: true, childList: true });
+      window.Vitals.update(JSON.parse(feed));
+      await new Promise((r) => setTimeout(r, 0));
+      mo.disconnect();
+      return changed;
+    }, JSON.stringify(feed));
+    for (const p of ["popover.html", "window.html"]) {
+      await page.goto(url(p));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      const again = await churn(base);
+      check(p.replace(".html", "") + ": the same snapshot again adds or removes nothing on the page", again === 0, again + " nodes added or removed");
+    }
+    const rowsBefore = await page.evaluate(() => { window.__rows = Array.from(document.querySelectorAll("#pb tr[data-id]")); window.__bars = Array.from(document.querySelectorAll("#cores u")); return window.__rows.length; });
+    const oneCpu = JSON.parse(JSON.stringify(base));
+    oneCpu.processes.find((p) => p.name === "Finder").cpuPct = 7.7;
+    oneCpu.cpu.cores[0].pct = 3;
+    await page.evaluate((s) => window.Vitals.update(s), oneCpu);
+    const patched = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#pb tr[data-id]")), bars = Array.from(document.querySelectorAll("#cores u"));
+      return { same: rows.length === window.__rows.length && rows.every((r, i) => r === window.__rows[i]), finder: document.querySelector('#pb tr[data-id="pid:640"] td:nth-child(3)').textContent,
+        bars: bars.length === window.__bars.length && bars.every((b, i) => b === window.__bars[i]), bar0: bars[0].style.height };
+    });
+    check("window: a tick keeps the table's rows and the core bars, and changes only what changed", rowsBefore > 10 && patched.same && patched.finder === "7.7" && patched.bars && patched.bar0 === "3%", JSON.stringify(patched));
+    await page.click('tr[data-id="pid:640"]');
+    const picked = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#pb tr[data-id]"));
+      return { same: rows.every((r, i) => r === window.__rows[i]), sel: rows.filter((r) => r.classList.contains("sel")).map((r) => r.dataset.id) };
+    });
+    check("window: selecting a row keeps the rows and marks that one", picked.same && picked.sel.join() === "pid:640", JSON.stringify(picked));
+    // scrolled or re-sorted, the rows in view are new and right
+    await page.evaluate(() => { document.querySelector('#ph th[data-k="name"]').click(); });
+    const byName = await page.evaluate(() => Array.from(document.querySelectorAll("#pb tr[data-id] td:first-child .t")).slice(0, 3).map((t) => t.textContent));
+    check("window: sorting rebuilds the rows in the new order", byName.join(",") === "bluetoothd,Claude,Claude Code", byName.join(","));
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));

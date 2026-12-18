@@ -92,7 +92,7 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
   }
   var SWAP_STEPS = [[99.95 * V.GiB, 0], [9.995 * V.GiB, 1], [0, 2]];   // "116 / 117 GB", "11.2 / 12.0 GB", "6.47 / 8.00 GB"
   var CPU_STEPS = [[99.95, 0], [0, 1]];                                 // "User 100 · Sys 0", "User 22.4 · Sys 11.1"
-  function set(id, html) { var el = $(id); if (el.innerHTML !== html) el.innerHTML = html; }
+  function set(id, html) { V.html($(id), html); }
   function top5(s) {
     return V.items(s).map(function (it) { return { name: it.name, by: it.by, bytes: it.memBytes, sessions: it.sessions }; })
       .sort(function (a, b) { return (b.bytes || 0) - (a.bytes || 0); }).slice(0, 5);
@@ -104,10 +104,11 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
     var MS = V.memSev(s, L);
     var data = { mem: [L.memUsedPct], cpu: [L.cpuSystemPct, L.cpuUserPct], gpu: [L.gpuPct], disk: [L.diskReadBps, L.diskWriteBps],
       net: [L.netInBps, L.netOutBps], energy: [V.useWatts(s, L) ? L.powerW : L.energyImpact] };
+    // every size is read before any chart is drawn, so drawing one doesn't make the next read lay the page out again
+    ROWS.forEach(function (r) { r.strip.size(r.plot.clientWidth, r.plot.clientHeight); });
     ROWS.forEach(function (r) {
       // only the Memory chart is colored by strain: its end dot by the verdict now, its line by each point's level
       var pts = data[r.id], mem = r.id === "mem";
-      r.strip.size(r.plot.clientWidth, r.plot.clientHeight);
       r.strip.draw(pts[0], pts[1], mem && ms !== "ok" ? ms : "", mem ? MS : null);
     });
 

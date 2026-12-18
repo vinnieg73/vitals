@@ -384,8 +384,16 @@
     return a.length && isNum(a[a.length - 1]) ? a[a.length - 1] : null;
   }
 
+  /* ---------- writing to the page ---------- */
+  // An element's HTML, set only when it differs from what this function last put there. Comparing with innerHTML
+  // instead never matches once the browser has written it back its own way (style="width:57.0%" reads back as
+  // style="width: 57%;"), so the part was rebuilt every 2 s for nothing.
+  function html(el, h) { if (el && el.__vh !== h) { el.innerHTML = h; el.__vh = h; } }
+  function text(el, t) { if (el && el.textContent !== t) el.textContent = t; }
+
   /* ---------- wiring ---------- */
   var Vitals = window.Vitals = {
+    html: html, text: text,
     F: F, note: note, flat: flat, items: items, friendly: friendly, memState: memState, memSev: memSev, swapCls: swapCls, strainCls: strainCls,
     post: post, native: native,
     Strip: Strip, niceMax: niceMax, liveOf: liveOf, useWatts: useWatts, now: now, CAP: CAP,
