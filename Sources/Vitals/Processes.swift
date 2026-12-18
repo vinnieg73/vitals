@@ -784,8 +784,9 @@ final class NetTop {
         lock.lock()
         // Rates need the previous run; one from over 30 s ago (stopped while the window was hidden) would average
         // the whole time away, so then there are no rates until the next run.
-        if let lastAt, now.timeIntervalSince(lastAt) < Self.maxAge {
-            let dt = now.timeIntervalSince(lastAt)
+        // A clock set back between runs (dt of 0 or less) gives no rates either, rather than negative ones.
+        let dt = lastAt.map { now.timeIntervalSince($0) } ?? -1
+        if dt > 0, dt < Self.maxAge {
             var r: [pid_t: (Double, Double)] = [:]
             for (pid, t) in totals {
                 let p = last[pid] ?? t   // new process: no rate until the next run

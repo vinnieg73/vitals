@@ -15,7 +15,8 @@ final class Sampler: @unchecked Sendable {
     private var prevDisk: (read: UInt64, written: UInt64)?
     private var prevNet: Network.Counters?
     private var prevNetIface: String?
-    private var prevAt: Date?
+    /// When the last full sample was taken, in `Sampler.clock()` seconds (not the date: see there).
+    private var prevAt: Double?
 
     // The strip charts: every sample, the last 5 minutes (DATA.md `live`).
     private static let liveLength = 150
@@ -30,10 +31,10 @@ final class Sampler: @unchecked Sendable {
     private var historySavedAt = Date()   // queue only
 
     private var iface: (bsd: String, name: String)?
-    private var ifaceCheckedAt = Date.distantPast
+    private var ifaceCheckedAt = -Double.infinity   // `Sampler.clock()` seconds
     // Free space asks CacheDelete for purgeable space, which is slow-ish: once a minute is plenty.
     private var vol: (name: String?, total: UInt64?, free: UInt64?) = (nil, nil, nil)
-    private var volCheckedAt = Date.distantPast
+    private var volCheckedAt = -Double.infinity     // `Sampler.clock()` seconds
     // Battery and fan only show in the window and popover: read while a page shows, else keep the last reading.
     private var power: Power.Reading?
     private var fanRPM: Any = NSNull()
@@ -90,7 +91,7 @@ final class Sampler: @unchecked Sendable {
     /// network over a few ms, a spike that flattens a chart's scale for 5 minutes. Then the last snapshot stands, and
     /// if it was taken without a page (stale process rows) and a page now wants them, it gets fresh rows only.
     private func sampleIfDue() {
-        let ago = prevAt.map { Date().timeIntervalSince($0) }
+        let ago = prevAt.map { Self.clock() - $0 }
         if let ago, ago >= 0, ago < 0.5 {
             guard wantProcesses && !lastForPage, let snap = latest else { return }
             let s = withFreshRows(snap)
@@ -179,9 +180,9 @@ final class Sampler: @unchecked Sendable {
     // MARK: -
 
     private func sample() -> [String: Any] {
-        let now = Date()
-        let dt = prevAt.map { now.timeIntervalSince($0) } ?? 0
-        prevAt = now
+        let now = Date(), at = Self.clock()
+        let dt = prevAt.map { at - $0 } ?? 0
+        prevAt = at
         // More than 10 s since the last sample (the Mac slept, or Vitals was resting at one sample a minute):
         // no disk / network rates across it, and a gap in the 5-minute charts rather than a fake dip.
         let gap = dt > 10
@@ -204,9 +205,9 @@ final class Sampler: @unchecked Sendable {
         }
 
         // Disk
-        if Date().timeIntervalSince(volCheckedAt) >= 60 {
+        if at - volCheckedAt >= 60 {
             vol = Disk.volume()
-            volCheckedAt = Date()
+            volCheckedAt = at
             // Foundation caches the system time zone; once a minute, look again (travel, or a change in Settings),
             // so "today" rolls over at the right midnight.
             NSTimeZone.resetSystemTimeZone()
@@ -220,8 +221,8 @@ final class Sampler: @unchecked Sendable {
         prevDisk = diskNow
 
         // Network (primary interface, re-checked every 10 s)
-        if now.timeIntervalSince(ifaceCheckedAt) > 10 {
-            ifaceCheckedAt = now
+        if at - ifaceCheckedAt > 10 {
+            ifaceCheckedAt = at
             if let bsd = Network.primaryInterface() {
                 // The display name ("Wi-Fi") asks SystemConfiguration for every interface: only when it changes.
                 if bsd != iface?.bsd { iface = (bsd, Network.displayName(bsd: bsd) ?? bsd) }
@@ -317,6 +318,11 @@ final class Sampler: @unchecked Sendable {
     private static func pageRows(_ p: ProcessSampler.Result) -> (json: [[String: Any]], totals: [String: Any]) {
         (p.rows.map { $0.json() }, ["processes": p.processes, "threads": p.threads])
     }
+
+    /// Seconds on a clock that keeps counting while the Mac sleeps and never jumps when the date or time is changed
+    /// (by hand, or macOS correcting it). Rates, gaps and "once a minute" go by this; the snapshot's time, "today"
+    /// and the long charts' minutes go by the date.
+    static func clock() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1e9 }
 
     /// Per second from two readings of a counter `dt` seconds apart. Null when it went down: a counter that started
     /// over (a network interface or a drive that went away and came back) would otherwise wrap round to an absurd

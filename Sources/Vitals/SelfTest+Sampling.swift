@@ -7,6 +7,7 @@ extension SelfTest {
     static func samplingChecks() {
         reusedRows()
         counterRates()
+        samplerClock()
     }
 
     /// With no page showing, a tick carries the rows from the last time they were read, as they were (they're not
@@ -36,5 +37,22 @@ extension SelfTest {
         check("rates: no time between readings is no rate", Sampler.rate(10, 5, 0) is NSNull)
         check("cpu: ticks count across the kernel's 32-bit wrap", CPUTicks.delta(5, 0xFFFF_FFF0) == 21 && CPUTicks.delta(300, 100) == 200,
               "\(CPUTicks.delta(5, 0xFFFF_FFF0)), \(CPUTicks.delta(300, 100))")
+    }
+
+    /// The clock rates, gaps and "once a minute" go by: seconds, counting time asleep, deaf to date changes.
+    private static func samplerClock() {
+        let c0 = Sampler.clock()
+        Thread.sleep(forTimeInterval: 0.2)
+        let step = Sampler.clock() - c0
+        check("clock: the sampler's clock runs in seconds", step > 0.15 && step < 1.5, "\(step) s over 0.2 s")
+        // Counting time asleep, it stays with the time since boot (a Mac that has slept is hours off if it didn't).
+        // The slack allows for the wall clock's own small corrections over a long uptime.
+        if let boot = Sysctl.bootTime() {
+            let sinceBoot = Date().timeIntervalSince(boot), off = abs(Sampler.clock() - sinceBoot)
+            check("clock: the sampler's clock counts time asleep (it keeps up with the time since boot)", off < 60 + sinceBoot / 1000,
+                  "clock \(Int(Sampler.clock())) s, since boot \(Int(sinceBoot)) s, awake \(Int(ProcessInfo.processInfo.systemUptime)) s")
+        } else {
+            check("clock: the sampler's clock counts time asleep (it keeps up with the time since boot)", false, "no kern.boottime")
+        }
     }
 }
