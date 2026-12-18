@@ -214,8 +214,8 @@ final class Sampler: @unchecked Sendable {
         let diskNow = Disk.counters()
         var readBps: Any = NSNull(), writeBps: Any = NSNull()
         if let d = diskNow, let p = prevDisk, dt > 0, !gap {
-            readBps = num(Double(d.read &- p.read) / dt, 0)
-            writeBps = num(Double(d.written &- p.written) / dt, 0)
+            readBps = Self.rate(d.read, p.read, dt)
+            writeBps = Self.rate(d.written, p.written, dt)
         }
         prevDisk = diskNow
 
@@ -231,10 +231,10 @@ final class Sampler: @unchecked Sendable {
         var net: [String: Any] = ["iface": iface?.name ?? NSNull(), "inBps": NSNull(), "outBps": NSNull(),
                                   "packetsInPs": NSNull(), "packetsOutPs": NSNull()]
         if let n = netNow, let p = prevNet, prevNetIface == iface?.bsd, dt > 0, !gap {
-            net["inBps"] = num(Double(n.inBytes &- p.inBytes) / dt, 0)
-            net["outBps"] = num(Double(n.outBytes &- p.outBytes) / dt, 0)
-            net["packetsInPs"] = num(Double(n.inPackets &- p.inPackets) / dt, 0)
-            net["packetsOutPs"] = num(Double(n.outPackets &- p.outPackets) / dt, 0)
+            net["inBps"] = Self.rate(n.inBytes, p.inBytes, dt)
+            net["outBps"] = Self.rate(n.outBytes, p.outBytes, dt)
+            net["packetsInPs"] = Self.rate(n.inPackets, p.inPackets, dt)
+            net["packetsOutPs"] = Self.rate(n.outPackets, p.outPackets, dt)
         }
         prevNet = netNow
         prevNetIface = iface?.bsd
@@ -318,6 +318,14 @@ final class Sampler: @unchecked Sendable {
         (p.rows.map { $0.json() }, ["processes": p.processes, "threads": p.threads])
     }
 
+    /// Per second from two readings of a counter `dt` seconds apart. Null when it went down: a counter that started
+    /// over (a network interface or a drive that went away and came back) would otherwise wrap round to an absurd
+    /// rate that flattens a chart's scale for 5 minutes and lands in the 12-hour history.
+    static func rate(_ now: UInt64, _ before: UInt64, _ dt: Double) -> Any {
+        guard now >= before, dt > 0 else { return NSNull() }
+        return num(Double(now - before) / dt, 0)
+    }
+
     /// Who Vitals runs as: the only user whose processes the pages offer to quit.
     static let userName = NSUserName()
 
@@ -392,9 +400,10 @@ final class Sampler: @unchecked Sendable {
         var cores: [(kind: String, pct: Double)] = []
         for (i, t) in ticks.enumerated() {
             let p = prevTicks[i]
-            let u = (t[Int(CPU_STATE_USER)] &- p[Int(CPU_STATE_USER)]) + (t[Int(CPU_STATE_NICE)] &- p[Int(CPU_STATE_NICE)])
-            let s = t[Int(CPU_STATE_SYSTEM)] &- p[Int(CPU_STATE_SYSTEM)]
-            let id = t[Int(CPU_STATE_IDLE)] &- p[Int(CPU_STATE_IDLE)]
+            func ticks(_ state: Int) -> UInt64 { CPUTicks.delta(t[state], p[state]) }
+            let u = ticks(Int(CPU_STATE_USER)) + ticks(Int(CPU_STATE_NICE))
+            let s = ticks(Int(CPU_STATE_SYSTEM))
+            let id = ticks(Int(CPU_STATE_IDLE))
             user += u; sys += s; idle += id
             let all = u + s + id
             let kind = i < host.coreKinds.count ? host.coreKinds[i] : "E"

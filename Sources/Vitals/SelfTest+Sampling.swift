@@ -6,6 +6,7 @@ import Foundation
 extension SelfTest {
     static func samplingChecks() {
         reusedRows()
+        counterRates()
     }
 
     /// With no page showing, a tick carries the rows from the last time they were read, as they were (they're not
@@ -24,5 +25,16 @@ extension SelfTest {
         let impact = (c["energy"] as? [String: Any])?["impact"]
         check("rows: with a page, they're read again (with rates)", ids(c).count > 20 && impact is NSNumber,
               "\(ids(c).count) rows, impact \(String(describing: impact))")
+    }
+
+    /// Rates from counters: per second, and never an absurd number from a counter that started over or wrapped.
+    private static func counterRates() {
+        check("rates: a counter's rise over 2 s is per second", Sampler.rate(5000, 1000, 2) as? Double == 2000,
+              "\(Sampler.rate(5000, 1000, 2))")
+        check("rates: a counter that started over (an interface or a drive that came back) is no rate, not a huge one",
+              Sampler.rate(10, 5000, 2) is NSNull && Sampler.rate(0, UInt64.max - 5, 2) is NSNull)
+        check("rates: no time between readings is no rate", Sampler.rate(10, 5, 0) is NSNull)
+        check("cpu: ticks count across the kernel's 32-bit wrap", CPUTicks.delta(5, 0xFFFF_FFF0) == 21 && CPUTicks.delta(300, 100) == 200,
+              "\(CPUTicks.delta(5, 0xFFFF_FFF0)), \(CPUTicks.delta(300, 100))")
     }
 }
