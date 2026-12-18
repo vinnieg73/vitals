@@ -49,10 +49,24 @@ final class Hotkey {
             DispatchQueue.main.async { hk.action() }
             return noErr
         }, 1, &spec, me, &handler)
-        let id = EventHotKeyID(signature: OSType(0x5654_4C53), id: 1) // 'VTLS'
-        let status = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
-        registered = status == noErr
+        let status = register()
         if !registered { NSLog("Vitals: shortcut not registered (OSStatus \(status)); another app probably has it") }
+    }
+
+    @discardableResult
+    private func register() -> OSStatus {
+        let id = EventHotKeyID(signature: OSType(0x5654_4C53), id: 1) // 'VTLS'
+        var r: EventHotKeyRef?
+        let status = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &r)
+        registered = status == noErr
+        if registered { ref = r }
+        return status
+    }
+
+    /// Another app had the shortcut at launch: try again (it may have let go, or quit). Cheap, and does nothing once
+    /// Vitals has it.
+    func retry() {
+        if !registered { register() }
     }
 
     /// macOS's own shortcuts that are turned on (key code and Carbon modifiers), from CopySymbolicHotKeys.
