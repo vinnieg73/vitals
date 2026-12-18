@@ -236,12 +236,7 @@ enum StatusIcon {
     /// Draws `state` for the button's current appearance (call again when that changes: a non-template
     /// image's colors are fixed when it's made).
     static func apply(_ state: State, to button: NSStatusBarButton) {
-        var tip = "Vitals: CPU \(state.cpu)%, GPU \(state.gpu)%, memory \(state.ram)% used"
-        let strained = Area.allCases.filter { state.level($0) > .ok }
-        if !strained.isEmpty {
-            tip += " — " + strained.map { "\($0.name) \(state.level($0) == .critical ? "critical" : "strained")" }
-                .joined(separator: ", ")
-        }
+        let tip = tooltip(state)
         // A takeover picture is drawn once and kept (`takeoverPicture`): while it shows, needles moving behind it
         // change only the tooltip, and the menu bar isn't given a new image to draw (DISK LOW can last for days).
         let image = state.takeover.map { takeoverPicture($0, critical: state.level($0) == .critical) }
@@ -252,6 +247,24 @@ enum StatusIcon {
         // Setting the tooltip hides one that's showing: only when the words change.
         if button.toolTip != tip { button.toolTip = tip }
         if button.accessibilityLabel() != tip { button.setAccessibilityLabel(tip) }
+    }
+
+    /// The tooltip, also what VoiceOver reads: the three numbers, then what is wrong in plain words, the picture's
+    /// own first (heat or disk when it took over), then the dials left to right. Heat and disk say what their
+    /// picture says ("Mac hot", "disk space low"), not "heat strained".
+    static func tooltip(_ state: State) -> String {
+        let tip = "Vitals: CPU \(state.cpu)%, GPU \(state.gpu)%, memory \(state.ram)% used"
+        let order: [Area] = (state.takeover.map { [$0] } ?? []) + [Area.heat, .disk, .cpu, .gpu, .memory].filter { $0 != state.takeover }
+        let wrong = order.compactMap { area -> String? in
+            let critical = state.level(area) == .critical
+            switch (area, state.level(area)) {
+            case (_, .ok): return nil
+            case (.heat, _): return critical ? "Mac overheating" : "Mac hot"
+            case (.disk, _): return critical ? "disk almost full" : "disk space low"
+            default: return "\(area.name) \(critical ? "critical" : "strained")"
+            }
+        }
+        return wrong.isEmpty ? tip : tip + " — " + wrong.joined(separator: ", ")
     }
 
     /// Every picture the item shows is this size, in points: the dials and the heat / disk takeover alike. That is

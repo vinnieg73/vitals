@@ -7,6 +7,31 @@ extension SelfTest {
     static func iconChecks() {
         judgeEdges()
         takeoverRedraws()
+        tooltips()
+    }
+
+    /// The tooltip (also VoiceOver's label) for every state, in plain words: what the picture shows comes first.
+    private static func tooltips() {
+        let want = [
+            "Vitals: CPU 38%, GPU 10%, memory 80% used",
+            "Vitals: CPU 0%, GPU 0%, memory 0% used",
+            "Vitals: CPU 100%, GPU 100%, memory 100% used",
+            "Vitals: CPU 40%, GPU 12%, memory 94% used — memory strained",
+            "Vitals: CPU 40%, GPU 12%, memory 96% used — memory critical",
+            "Vitals: CPU 92%, GPU 30%, memory 80% used — CPU strained",
+            "Vitals: CPU 45%, GPU 91%, memory 80% used — GPU strained",
+            "Vitals: CPU 92%, GPU 30%, memory 96% used — CPU strained, memory critical",
+            "Vitals: CPU 38%, GPU 10%, memory 80% used — Mac hot",
+            "Vitals: CPU 38%, GPU 10%, memory 80% used — Mac overheating",
+            "Vitals: CPU 38%, GPU 10%, memory 80% used — disk space low",
+            "Vitals: CPU 38%, GPU 10%, memory 80% used — disk almost full",
+        ]
+        let got = StatusIcon.allStates.map(StatusIcon.tooltip)
+        check("icon: every state's tooltip says what's wrong in plain words", got == want,
+              "\(zip(got, want).filter { $0.0 != $0.1 }.map { $0.0 })")
+        let both = StatusIcon.tooltip(StatusIcon.State(cpu: 92, gpu: 10, ram: 96, levels: [.memory: .critical, .heat: .warn, .disk: .critical, .cpu: .warn]))
+        check("icon: with heat and disk both, the one showing is named first, then the other, then the dials left to right",
+              both.hasSuffix(" — disk almost full, Mac hot, CPU strained, memory critical"), both)
     }
 
     /// A takeover picture never changes while it shows, so needles moving behind it don't hand the menu bar a new
