@@ -939,6 +939,25 @@ function gapSnapshot(base, real, gap) {
     check("sample feed: every block and process row has the fields DATA.md lists, and no others",
       drift.length === 0 && topKeys === "cpu disk energy gpu host live long memory network processes strain time totals", drift.concat([topKeys]).join("; "));
 
+    /* ---------- window: the hover time on the axis never sits on an axis label ---------- */
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    const axisAt = (frac) => page.evaluate((frac) => {
+      const plot = document.querySelector("#ch-cpu .plot"), r = plot.getBoundingClientRect();
+      if (frac == null) document.getElementById("scope").dispatchEvent(new MouseEvent("mouseleave"));
+      else document.getElementById("scope").dispatchEvent(new MouseEvent("mousemove", { clientX: r.left + frac * plot.clientWidth, clientY: r.top + 5, bubbles: true }));
+      const ht = document.getElementById("htime"), hb = ht.getBoundingClientRect(), seen = (el) => getComputedStyle(el).visibility !== "hidden";
+      const labs = Array.from(document.querySelectorAll("#axis span:not(.htime)"));
+      return { time: ht.style.display === "none" ? null : ht.textContent, shown: labs.filter(seen).length, all: labs.length,
+        hit: labs.filter((l) => { const b = l.getBoundingClientRect(); return seen(l) && b.right > hb.left && b.left < hb.right; }).map((l) => l.textContent),
+        baseline: Math.abs(hb.top - labs[1].getBoundingClientRect().top) };
+    }, frac);
+    const axisLook = [];
+    for (const f of [0.62, 0.6, 0.4, 0.2, 0.01, 0.99]) axisLook.push(await axisAt(f));
+    const axisOff = await axisAt(null);
+    check("window: the hover time hides the axis labels under it, sits on their line, and they all come back",
+      axisLook.every((a) => a.time && a.hit.length === 0 && a.shown < a.all && a.baseline < 0.5) && axisOff.time === null && axisOff.shown === axisOff.all, JSON.stringify(axisLook.concat([axisOff])));
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));

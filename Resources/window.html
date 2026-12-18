@@ -62,7 +62,8 @@ body{display:flex;flex-direction:column;overflow:hidden;min-width:1040px}
 .hair{position:absolute;top:0;bottom:0;width:1px;background:var(--ink-3);opacity:.55;pointer-events:none;display:none}
 .htag{position:absolute;top:3px;pointer-events:none;display:none;font-size:10.5px;font-weight:600;padding:1px 5px;border-radius:4px;background:var(--page);
   box-shadow:0 0 0 .5px var(--line),0 1px 3px rgba(0,0,0,.12);white-space:nowrap;color:var(--ink);z-index:3}
-.axis .htime{display:none;top:3px;font-weight:600;color:var(--ink);background:var(--page);padding:0 4px}
+.axis span.under{visibility:hidden}
+.axis .htime{display:none;top:4px;font-weight:600;color:var(--ink);background:var(--page);padding:0 4px}
 
 /* ---- processes ---- */
 .procs{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:2px}
@@ -294,9 +295,13 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
       tg.style.display = "block";
       return true;
     });
+    // the time label on the axis hides the axis labels it would sit on ("2 −1:54")
+    var labs = Array.from(document.querySelectorAll("#axis span:not(.htime)")), hb = ht && ht.getBoundingClientRect();
+    var under = labs.map(function (l) { var b = l.getBoundingClientRect(); return hb && b.right > hb.left - 4 && b.left < hb.right + 4; });
     shown.map(function (c) { return c.htag.offsetWidth; }).forEach(function (tw, k) {
       shown[k].htag.style.left = (px + 6 + tw > w ? px - 6 - tw : px + 6).toFixed(1) + "px";
     });
+    labs.forEach(function (l, k) { l.classList.toggle("under", under[k]); });
   }
   // how long ago a chart slot is: "−1:30" on the 5-minute charts, "−45 min" / "−2 h 05 min" on the long ones
   function ago(secs) {
@@ -309,6 +314,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     hoverX = null;
     $("hair").style.display = "none";
     var ht = $("htime"); if (ht) ht.style.display = "none";
+    document.querySelectorAll("#axis span.under").forEach(function (l) { l.classList.remove("under"); });
     CH.forEach(function (c) { c.htag.style.display = "none"; });
   }
   $("scope").addEventListener("mousemove", function (e) { hover(e.clientX - CH[0].plot.getBoundingClientRect().left); });
