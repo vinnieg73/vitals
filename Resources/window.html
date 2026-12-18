@@ -593,6 +593,14 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
       if (hit) { $("q").blur(); selectRow(hit.id); showRow(hit.id, "center"); }
       return;
     }
+    // type to search: a letter or digit typed anywhere else goes into the search field
+    if (!inSearch && !cmd && !e.ctrlKey && !e.altKey && e.key.length === 1 && e.key !== " ") {
+      e.preventDefault();
+      var q = $("q");
+      q.focus(); q.value += e.key;
+      q.dispatchEvent(new Event("input"));
+      return;
+    }
     if (inSearch && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     if (e.key === "Escape" && selected) { selectRow(null); return; }
     var i = visible.findIndex(function (p) { return p.id === selected; });

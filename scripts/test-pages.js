@@ -845,6 +845,25 @@ function gapSnapshot(base, real, gap) {
     check("window: the search field has a name and a ring while typing; the range switch and the sorted column say their state",
       a11y.label === "Search processes" && a11y.ring && a11y.before === "true,false,false" && a11y.after === "false,true,false" && a11y.s0 === "memBytes descending" && a11y.s1 === "memBytes ascending", JSON.stringify(a11y));
 
+    /* ---------- window: type to search; Escape clears it; arrows move from the search field into the list ---------- */
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    await page.click('tr[data-id="pid:640"]');
+    await page.keyboard.type("safar");
+    const typed = await page.evaluate(() => ({ q: document.getElementById("q").value, focus: document.activeElement.id,
+      rows: Array.from(document.querySelectorAll("#pb tr[data-id]:not(.kid) .t")).map((t) => t.textContent) }));
+    await page.keyboard.press("ArrowDown");
+    const down = await page.evaluate(() => ({ focus: document.activeElement.id, sel: (document.querySelector("#pb tr.sel") || {}).dataset }));
+    await page.keyboard.press("Escape");   // deselects
+    await page.keyboard.press("Meta+f");
+    await page.keyboard.press("Escape");   // clears the search
+    const cleared = await page.evaluate(() => ({ q: document.getElementById("q").value, n: document.querySelectorAll("#pb tr[data-id]").length, focus: document.activeElement.id }));
+    await page.keyboard.press("Meta+1");   // a shortcut is not typed into the search
+    const shortcut = await page.evaluate(() => document.getElementById("q").value);
+    check("window: typing a letter in the list starts a search; ↓ goes back to the list; Escape clears; ⌘ keys are not typed",
+      typed.q === "safar" && typed.focus === "q" && typed.rows.join() === "Safari" && down.focus !== "q" && down.sel && down.sel.id === "group:safari" &&
+      cleared.q === "" && cleared.n > 10 && cleared.focus !== "q" && shortcut === "", JSON.stringify([typed, down, cleared, shortcut]));
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));
