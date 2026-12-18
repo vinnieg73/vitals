@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     private var lastWindowOpen = false
     private var appearanceWatch: NSKeyValueObservation?
     private var barLook: NSAppearance.Name?
+    private var lastPageReload = Date.distantPast
 
     /// Light or dark, as the status item's button sees the menu bar.
     private static func look(_ b: NSStatusBarButton) -> NSAppearance.Name? {
@@ -555,20 +556,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         return ProcessSampler.startTime(pid) == started
     }
 
-    // Links: help.html opens the Help window, window.html the main window, web links the browser.
+    // Links: help.html opens the Help window, window.html the main window, a clicked web link the browser. Nothing
+    // else may take a view away from its page.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        guard let url = action.request.url else { return .allow }
+        guard let url = action.request.url else { return .cancel }
         if url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto" {
-            NSWorkspace.shared.open(url)
+            // Only a link he clicked: a page never sends him to the browser by itself.
+            if action.navigationType == .linkActivated { NSWorkspace.shared.open(url) }
             return .cancel
         }
-        guard url.isFileURL else { return .allow }
-        let own = webView === helpWeb ? "help.html" : webView === windowWeb ? "window.html" : webView === popoverWeb ? "popover.html" : nil
-        let page = url.lastPathComponent
-        if page == own || own == nil { return .allow }   // its own page (first load, #anchors, reload)
-        if page == "help.html" { openHelp(section: url.fragment); return .cancel }
-        if page == "window.html" { openWindow(); return .cancel }
+        if url.scheme == "about" { return .allow }   // an empty frame: nothing to load
+        guard url.isFileURL else { return .cancel }   // data:, javascript:, other apps' schemes
+        let own = page(of: webView).map { $0 + ".html" }
+        let file = url.lastPathComponent
+        if file == own || own == nil { return .allow }   // its own page (first load, #anchors, reload)
+        if file == "help.html" { openHelp(section: url.fragment); return .cancel }
+        if file == "window.html" { openWindow(); return .cancel }
         return .cancel
+    }
+
+    /// Which page a view shows ("window", "popover", "help"), or nil for one that isn't the app's.
+    private func page(of web: WKWebView) -> String? {
+        web === helpWeb ? "help" : web === windowWeb ? "window" : web === popoverWeb ? "popover" : nil
+    }
+
+    /// The page's web process ended (macOS reclaims it under memory pressure, or it crashed): load the page again
+    /// rather than leave a blank view until the window is reopened. The page says "ready" and gets the latest numbers.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // Not over and over: a page that kills its process as it loads would keep a core busy.
+        guard Date().timeIntervalSince(lastPageReload) > 10 else {
+            NSLog("Vitals: a page's web process ended again within 10 s; left blank until it's opened again")
+            return
+        }
+        lastPageReload = Date()
+        NSLog("Vitals: a page's web process ended; loading it again")
+        if let name = page(of: webView) {
+            webView.loadFileURL(Pages.url(name), allowingReadAccessTo: Pages.dir)
+        } else {
+            webView.reload()
+        }
     }
 
     // MARK: menus

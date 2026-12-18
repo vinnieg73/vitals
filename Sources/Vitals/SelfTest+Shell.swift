@@ -8,6 +8,7 @@ extension SelfTest {
     static func shellChecks() {
         arguments()
         oneCopy()
+        shellMisc()
     }
 
     /// A wrong or missing argument stops with a message (exit 2) and never starts the menu bar app.
@@ -57,5 +58,13 @@ extension SelfTest {
               A.handsOver(to: 100, args: ["Vitals"], started: 7, me: 200, myStart: 7) != A.handsOver(to: 200, args: ["Vitals"], started: 7, me: 100, myStart: 7)
               && A.handsOver(to: 100, args: ["Vitals"], started: nil, me: 200, myStart: nil) != A.handsOver(to: 200, args: ["Vitals"], started: nil, me: 100, myStart: nil))
         check("one copy: never itself", !A.handsOver(to: getpid(), args: ["Vitals"], started: 1, me: getpid(), myStart: 2))
+    }
+
+    private static func shellMisc() {
+        check("pages: messages count only from a page's main frame showing a local file",
+              PageBridge.trusted(isMainFrame: true, url: URL(fileURLWithPath: "/Applications/Vitals.app/Contents/Resources/web/window.html"))
+              && !PageBridge.trusted(isMainFrame: false, url: URL(fileURLWithPath: "/tmp/window.html"))
+              && !PageBridge.trusted(isMainFrame: true, url: URL(string: "https://example.com/"))
+              && !PageBridge.trusted(isMainFrame: true, url: nil))
     }
 }

@@ -32,13 +32,16 @@ final class PageBridge: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
         MainActor.assumeIsolated {
+            // Only the app's own pages, never a frame inside one or anything loaded from elsewhere.
+            guard Self.trusted(isMainFrame: message.frameInfo.isMainFrame, url: message.frameInfo.request.url) else { return }
             guard let target else { return }
             switch action {
             case "openWindow": target.openWindow()
             case "openHelp": target.openHelp(section: body["section"] as? String)
             case "quitApp": target.quitApp()
             case "quitProcess":
-                if let pid = (body["pid"] as? NSNumber)?.int32Value {
+                // A whole number that fits a pid, not one wrapped into range (2^32 + 1 would read as 1).
+                if let n = body["pid"] as? NSNumber, let pid = Int32(exactly: n.doubleValue) {
                     target.quitProcess(pid: pid, name: body["name"] as? String ?? "",
                                        started: (body["started"] as? String).flatMap { UInt64($0) })
                 }
@@ -47,6 +50,12 @@ final class PageBridge: NSObject, WKScriptMessageHandler {
             default: break
             }
         }
+    }
+
+    /// A message counts only from a page's main frame showing a local file: one of Vitals' own pages (the web view
+    /// may read nothing outside their folder, `makePageView`), never a frame inside one or anything from the web.
+    nonisolated static func trusted(isMainFrame: Bool, url: URL?) -> Bool {
+        isMainFrame && url?.isFileURL == true
     }
 }
 

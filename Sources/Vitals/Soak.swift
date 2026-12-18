@@ -72,6 +72,15 @@ final class Soak: NSObject, NSApplicationDelegate, PageActions, WKNavigationDele
     }
 
     func pageReady(_ web: WKWebView) { ready = true }
+
+    /// The page's web process ended (a crash, or macOS took it back): say so, since the memory figures restart.
+    /// The app loads the page again (AppDelegate); so does the soak, to keep measuring.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        print(String(format: "t=%4.0fs", Date().timeIntervalSince(start)) + "  the page's web process ended; loading it again")
+        fflush(stdout)
+        ready = false
+        webView.reload()
+    }
     func openWindow() {}
     func openHelp(section: String?) {}
     func quitApp() {}
