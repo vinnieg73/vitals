@@ -92,7 +92,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
 .pt td.s{font-weight:500}
 .pt .nmc{display:flex;align-items:center;gap:6px;min-width:0}
 .pt .nmc .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.pt .nmc .by{overflow:hidden;text-overflow:ellipsis;min-width:0;flex-shrink:3;color:var(--ink-3);font-size:.92em}
+.pt .nmc .by{overflow:hidden;text-overflow:ellipsis;min-width:3em;flex-shrink:3;color:var(--ink-3);font-size:.92em}
 .pt .chev{width:12px;flex:none;color:var(--ink-3);font-size:9px;cursor:pointer;display:inline-flex;justify-content:center;transition:transform .15s}
 .pt .chev.open{transform:rotate(90deg)}
 .pt tr.kid .nmc{padding-left:20px}
@@ -434,8 +434,9 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     var hasKids = p.children && p.children.length;
     var chev = kid ? "" : hasKids ? '<span class="chev' + (open[p.id] ? " open" : "") + '" data-id="' + F.esc(p.id) + '">▶</span>' : '<span class="chev"></span>';
     var dots = p.id === "group:claude-code" && hasKids && !open[p.id] ? '<span class="dots">' + p.children.map(function (k) { return '<i class="mdot m-' + F.esc(k.model || "") + '"></i>'; }).join("") + "</span>" : "";
-    var by = p.startedBy ? '<span class="by">' + F.esc(p.startedBy) + "</span>" : "";
-    return '<div class="nmc">' + chev + lead + '<span class="t">' + F.esc(p.name) + "</span>" + dots + by + "</div>";
+    var by = p.startedBy ? '<span class="by" dir="auto">' + F.esc(p.startedBy) + "</span>" : "";
+    // dir="auto": a right-to-left name keeps its own reading order and its "…" at its own end
+    return '<div class="nmc">' + chev + lead + '<span class="t" dir="auto">' + F.esc(p.name) + "</span>" + dots + by + "</div>";
   }
   // a row as its parts: the row's class and each cell's class and HTML (renderRows compares them with the last ones)
   function rowParts(p, kid, i) {

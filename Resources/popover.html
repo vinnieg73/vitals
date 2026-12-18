@@ -36,7 +36,7 @@ body{background:var(--menu);padding:6px;font-size:13px;overflow:hidden;min-width
 .top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:3px 10px 4px;line-height:16px}
 .top .tn{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;overflow:hidden}
 .top .tn span{overflow:hidden;text-overflow:ellipsis}
-.top .tn .by{flex-shrink:3;font-size:11px;color:var(--ink-3)}
+.top .tn .by{flex-shrink:3;min-width:3em;font-size:11px;color:var(--ink-3)}
 .top .tb2{grid-column:1 / -1;height:3px;border-radius:2px;background:var(--track);margin-top:4px;overflow:hidden}
 .top .tb2 i{display:block;height:100%;background:var(--g2)}
 hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
@@ -150,8 +150,9 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
     set("top5", top5(s).map(function (t) {
       var dots = t.sessions && t.sessions.length ? '<span class="dots">' + t.sessions.map(function (k) { return '<i class="mdot m-' + F.esc(k.model || "") + '"></i>'; }).join("") + "</span>" : "";
       // a loose process says who started it ("Claude Code · folder", or an app), in gray after its name
-      var by = t.by ? '<span class="by">' + F.esc(t.by) + "</span>" : "";
-      return '<div class="top"><span class="tn"><span>' + F.esc(t.name) + "</span>" + dots + by + "</span><span>" + F.mem(t.bytes) +
+      var by = t.by ? '<span class="by" dir="auto">' + F.esc(t.by) + "</span>" : "";
+      // dir="auto": a right-to-left name keeps its own reading order and its "…" at its own end
+      return '<div class="top"><span class="tn"><span dir="auto">' + F.esc(t.name) + "</span>" + dots + by + "</span><span>" + F.mem(t.bytes) +
         '</span><span class="tb2"><i style="width:' + Math.min(100, (t.bytes || 0) / tot5 * 100).toFixed(1) + '%"></i></span></div>';
     }).join(""));
   });

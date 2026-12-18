@@ -773,6 +773,47 @@ function gapSnapshot(base, real, gap) {
     check("window: rows with no number sort last, small to large and large to small",
       sorted.memDown === "big,small,rootA,rootB" && sorted.memUp === "small,big,rootA,rootB" && sorted.cpuDown === "small,big,rootA,rootB" && sorted.cpuUp === "big,small,rootA,rootB", JSON.stringify(sorted));
 
+    /* ---------- hundreds of model dots and very long names: the name stays, only whole dots show ---------- */
+    const crowd = JSON.parse(JSON.stringify(base));
+    const cc = crowd.processes.find((p) => p.id === "group:claude-code");
+    while (cc.children.length < 240) cc.children.push(Object.assign({}, cc.children[cc.children.length % 8], { id: "pid:crowd" + cc.children.length }));
+    cc.memBytes = 50 * G;   // first in "Memory by app"
+    const longName = "Very Long Application Name That Goes On And On Helper (Renderer)";
+    crowd.processes.push(Object.assign(rowOf("pid:9101", 9101, longName, "vinnie", 20 * G), { startedBy: "Claude Code · a-folder-with-a-long-name" }));
+    crowd.processes.push(rowOf("pid:9102", 9102, "מעבד תמלילים ארוך מאוד עם שם ארוך מאוד מאוד מאוד", "vinnie", 19 * G));
+    const nameLook = (sel) => page.evaluate((sel) => {
+      const out = {};
+      document.querySelectorAll(sel).forEach((row) => {
+        const name = row.querySelector(".tn > span, .nmc .t"), box = row.getBoundingClientRect(), dots = Array.from(row.querySelectorAll(".dots .mdot"));
+        const holder = row.querySelector(".dots"), hb = holder ? holder.getBoundingClientRect() : null;
+        const seen = dots.filter((d) => { const b = d.getBoundingClientRect(); return hb && b.top < hb.bottom && b.left >= hb.left - 0.5 && b.right <= hb.right + 0.5; });
+        const half = dots.filter((d) => { const b = d.getBoundingClientRect(); return hb && b.top < hb.bottom && b.left < hb.right && b.right > hb.right + 0.5; });
+        out[name.textContent.slice(0, 12)] = { nameW: Math.round(name.getBoundingClientRect().width), full: name.scrollWidth <= name.clientWidth, cut: name.scrollWidth > name.clientWidth,
+          dir: getComputedStyle(name).direction, dots: dots.length, seen: seen.length, half: half.length, inside: name.getBoundingClientRect().right <= box.right };
+      });
+      return out;
+    }, sel);
+    await page.setViewportSize({ width: 356, height: 900 });
+    await page.goto(url("popover.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    await page.evaluate((s) => window.Vitals.update(s), crowd);
+    const popNames = await nameLook(".top");
+    const popCode = popNames["Claude Code"], popLong = popNames["Very Long Ap"], popRtl = Object.keys(popNames).map((k) => popNames[k]).filter((x) => x.dir === "rtl")[0];
+    const popLen = await page.evaluate(() => document.body.getBoundingClientRect().height);
+    check("popover: 240 model dots leave \"Claude Code\" whole and show only whole dots",
+      popCode && popCode.full && popCode.dots === 240 && popCode.seen >= 10 && popCode.seen < 240 && popCode.half === 0, JSON.stringify(popCode));
+    check("popover: a very long name is cut with \"…\" inside its row, a right-to-left one reads right to left, the drop-down keeps its length",
+      popLong && popLong.cut && popLong.inside && popRtl && popRtl.cut && popRtl.inside && popLen === 601, JSON.stringify([popLong, popRtl, popLen]));
+    await page.setViewportSize({ width: 1100, height: 880 });
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    await page.evaluate((s) => window.Vitals.update(s), crowd);
+    const winNames = await nameLook("#pb tr[data-id]");
+    const winCode = winNames["Claude Code"], winRtl = Object.keys(winNames).map((k) => winNames[k]).filter((x) => x.dir === "rtl")[0];
+    check("window 1100: 240 model dots leave \"Claude Code\" whole and show only whole dots; long and right-to-left names stay in their cell",
+      winCode && winCode.full && winCode.seen >= 10 && winCode.half === 0 && winNames["Very Long Ap"].inside && winRtl && winRtl.inside, JSON.stringify(winNames));
+    await page.setViewportSize({ width: 1280, height: 880 });
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));
