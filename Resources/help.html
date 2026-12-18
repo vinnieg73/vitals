@@ -5,172 +5,563 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vitals Help</title>
 <link rel="stylesheet" href="app.css">
+<!-- Help's own look and script stay in this file (app.css / app.js are shared with the other pages).
+     One <section> per topic, each with an id the sidebar links to. Code may ask for a section by id
+     (AppDelegate.openHelp(section:), a page's data-post="openHelp" data-section="..."): never rename an id;
+     scripts/test-help.js checks that every one is here. Plain words, short sentences, no em-dashes. -->
 <style>
 html,body{height:100%}
-body{display:flex;overflow:hidden;-webkit-user-select:text;user-select:text}
-.side{width:212px;flex:none;background:var(--side);border-right:1px solid var(--line-2);padding:18px 10px}
-.side .s{font-size:11.5px;font-weight:600;color:var(--ink-3);padding:0 10px 8px}
-.side a{display:block;padding:6px 10px;border-radius:7px;font-size:13px;color:var(--ink-2);text-decoration:none;cursor:pointer}
+body{display:flex;overflow:hidden;-webkit-user-select:text;user-select:text;font-size:13px}
+
+/* ---- sidebar ---- */
+.side{width:204px;flex:none;overflow-y:auto;background:var(--side);border-right:1px solid var(--line-2);padding:18px 10px 24px}
+.side .s{font-size:11px;font-weight:600;color:var(--ink-3);padding:16px 10px 5px;letter-spacing:.01em}
+.side .s:first-child{padding-top:2px}
+.side a{display:block;padding:5px 10px;margin:1px 0;border-radius:6px;font-size:13px;line-height:1.3;color:var(--ink-2);text-decoration:none;cursor:pointer}
+.side a:hover{background:var(--sel)}
 .side a.on{background:var(--panel-2);color:var(--ink);font-weight:500}
-main{flex:1;overflow:auto;padding:24px 36px 40px;min-width:0;scroll-behavior:smooth}
-h1{margin:0;font-size:28px;font-weight:650;letter-spacing:-.025em}
-.intro{margin:6px 0 0;color:var(--ink-2);font-size:15.5px;line-height:1.45;max-width:780px}
-h2{margin:30px 0 12px;font-size:15px;font-weight:600;letter-spacing:-.012em;scroll-margin-top:16px}
-.terms{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
-.term{background:var(--panel);border-radius:11px;padding:11px 14px 12px}
-.term.alert{background:var(--sev-bg);box-shadow:inset 0 0 0 1px var(--sev-line)}
-.tt{font-size:13.5px;font-weight:600;letter-spacing:-.01em}
-.td{font-size:12.5px;color:var(--ink-2);line-height:1.42;margin-top:4px}
-.tn{font-size:12px;color:var(--ink-3);margin-top:7px}
-.tn b{color:var(--ink);font-weight:500}
-.term.alert .tn b{color:var(--sev);font-weight:600}
-ol.steps{margin:0;padding:0;list-style:none;counter-reset:s;max-width:720px}
-ol.steps li{counter-increment:s;display:grid;grid-template-columns:24px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line-2);font-size:13px;line-height:1.42;color:var(--ink-2)}
-ol.steps li:first-child{border-top:0;padding-top:0}
-ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;background:var(--panel-2);color:var(--ink);font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center}
-ol.steps b{color:var(--ink);font-weight:600}
-.dont{margin-top:8px;font-size:12.5px;color:var(--ink-3);line-height:1.42}
-.keys{display:grid;grid-template-columns:auto 1fr;column-gap:16px;font-size:13px;max-width:520px}
-.keys div{padding:4.5px 0;border-top:1px solid var(--line-2)}
-.keys div:nth-child(-n+2){border-top:0;padding-top:0}
-.keys .kk{display:flex;gap:3px}
+
+/* ---- page ---- */
+main{flex:1;min-width:0;overflow-x:hidden;overflow-y:auto;padding:30px 40px 64px;scroll-behavior:smooth;container-type:inline-size}
+.wrap{max-width:680px}
+h1{margin:0;font-size:26px;font-weight:650;letter-spacing:-.025em;line-height:1.15}
+.intro{margin:8px 0 0;color:var(--ink-2);font-size:14.5px;line-height:1.5}
+section{padding-top:4px}
+h2{margin:44px 0 6px;font-size:19px;font-weight:650;letter-spacing:-.018em;line-height:1.25;scroll-margin-top:22px}
+h3{margin:22px 0 8px;font-size:12px;font-weight:600;color:var(--ink-3);letter-spacing:.01em}
+.lead{margin:0 0 16px;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+p.body{margin:0 0 10px;font-size:13px;line-height:1.55;color:var(--ink-2)}
+b,strong{color:var(--ink);font-weight:600}
+main a[data-to]{color:var(--ink);text-decoration:underline;text-decoration-color:var(--ink-4);text-underline-offset:2px;cursor:pointer}
+main a[data-to]:hover{text-decoration-color:var(--ink-2)}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel-2);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.amber{color:var(--warn);font-weight:600}.red{color:var(--crit);font-weight:600}
+
+/* ---- menu bar states: one card per state, the picture cut from the menu bar strip ---- */
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 14px;font-size:12.5px;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--ink-4)}
+.legend i.w{background:var(--warn-fill)}.legend i.c{background:var(--crit-fill)}
+.states{display:flex;flex-direction:column;gap:8px}
+.state{position:relative;display:grid;grid-template-columns:108px minmax(0,1fr);gap:18px;padding:14px 16px 13px;border-radius:12px;background:var(--panel)}
+.state .pics{display:flex;flex-direction:column;gap:6px}
+.state h4{margin:1px 0 5px;font-size:14px;font-weight:650;letter-spacing:-.01em}
+.state.on h4{padding-right:140px}
+.state p{margin:0 0 5px;font-size:13px;line-height:1.45;color:var(--ink-2)}
+.state p:last-child{margin-bottom:0}
+.state .now{display:none;position:absolute;right:12px;top:12px;font-size:11px;font-weight:600;color:var(--ink-2);background:var(--page);border-radius:10px;padding:2px 8px;box-shadow:inset 0 0 0 .5px var(--line)}
+.state.on{box-shadow:inset 0 0 0 1.5px var(--ink-4)}
+.state.on .now{display:inline-block}
+.note{margin:10px 0 0;font-size:12.5px;line-height:1.5;color:var(--ink-3)}
+/* One state's picture out of menubar-states-*.png (drawn by `Vitals --render menubar` at 3x): the strip is 736 x 66 pt,
+   state i sits in the 80 pt cell at x = 8 + 80 i, its menu bar 24 pt high from y = 8. Shown at 1.5x, so sharp on Retina. */
+.mb{--k:1.5;position:relative;display:block;width:calc(72px * var(--k));height:calc(24px * var(--k));overflow:hidden;border-radius:7px;flex:none;box-shadow:0 0 0 .5px var(--line)}
+.mb img{position:absolute;max-width:none;width:calc(736px * var(--k));height:calc(66px * var(--k));left:calc((12px + 80px * var(--i)) * var(--k) * -1);top:calc(-8px * var(--k))}
+img.dk{display:none}
+:root[data-theme="dark"] img.lt{display:none}:root[data-theme="dark"] img.dk{display:block}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) img.lt{display:none}:root:not([data-theme="light"]) img.dk{display:block}}
+
+/* ---- rows of a page: name, then what it shows ---- */
+dl.rows{margin:0;background:var(--panel);border-radius:12px;padding:2px 16px}
+dl.rows div{display:grid;grid-template-columns:116px minmax(0,1fr);gap:16px;padding:10px 0;border-top:1px solid var(--line-2)}
+dl.rows div:first-child{border-top:0}
+dl.rows dt{font-weight:600;font-size:13px;line-height:1.45}
+dl.rows dd{margin:0;font-size:13px;line-height:1.45;color:var(--ink-2)}
+dl.rows+p,dl.rows+.note,.states+.note{margin-top:12px}
+ul.list{margin:0 0 6px;padding:0 0 0 18px}
+ul.list li{font-size:13px;line-height:1.5;color:var(--ink-2);margin:0 0 7px;padding-left:2px}
+ul.list li::marker{color:var(--ink-4)}
+
+/* ---- the glossary: one panel per area, one row per word, with yours right now ---- */
+.terms{background:var(--panel);border-radius:12px;padding:2px 16px}
+.term{display:grid;grid-template-columns:132px minmax(0,1fr);gap:4px 16px;padding:11px 0;border-top:1px solid var(--line-2)}
+.term:first-child{border-top:0}
+.tt{font-weight:600;font-size:13px;line-height:1.45}
+.td{font-size:13px;line-height:1.45;color:var(--ink-2)}
+.tn{margin-top:6px;font-size:12px;color:var(--ink-3)}
+.tn b{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.term.sev-warn .tn b,.term.sev-crit .tn b{color:var(--sev)}
+
+/* ---- dots ---- */
+.dotkey{display:flex;flex-wrap:wrap;gap:6px 16px;margin:4px 0 2px}
+.dotkey span{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink)}
+.dotkey .mdot{width:9px;height:9px}
+
+/* ---- when memory is tight ---- */
+ol.steps{margin:0;padding:2px 16px;list-style:none;counter-reset:s;background:var(--panel);border-radius:12px}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:24px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line-2);font-size:13px;line-height:1.45;color:var(--ink-2)}
+ol.steps li:first-child{border-top:0}
+ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;background:var(--page);box-shadow:inset 0 0 0 .5px var(--line);color:var(--ink);font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center}
+
+/* ---- shortcuts ---- */
+.keys{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:18px;background:var(--panel);border-radius:12px;padding:2px 16px}
+.keys>div{padding:7px 0;border-top:1px solid var(--line-2);font-size:13px;line-height:1.4;display:flex;align-items:center}
+.keys>div:nth-child(-n+2){border-top:0}
+.keys .kk{gap:3px}
 .keys .kd{color:var(--ink-2)}
-.st{display:grid;grid-template-columns:230px 1fr;gap:20px;align-items:center;padding:12px 0;border-top:1px solid var(--line-2);max-width:720px}
-.st:first-of-type{border-top:0}
-.st .k{font-size:14px;font-weight:600}
-img.states{display:block;width:100%;max-width:720px;height:auto;border-radius:8px;margin:4px 0 6px}
-img.states.dk{display:none}
-.st.t{grid-template-columns:90px 1fr;align-items:baseline;gap:16px}.st.t .x{margin-top:0}
-:root[data-theme="dark"] img.states.lt{display:none}:root[data-theme="dark"] img.states.dk{display:block}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) img.states.lt{display:none}:root:not([data-theme="light"]) img.states.dk{display:block}}
-.st .x{font-size:13px;color:var(--ink-2);margin-top:2px;line-height:1.4}
-p.body{font-size:13px;line-height:1.5;color:var(--ink-2);max-width:720px;margin:0 0 8px}
-p.body b{color:var(--ink);font-weight:600}
+.keys kbd.k{background:var(--page)}
+
+.mac{margin-top:18px;font-size:12.5px;color:var(--ink-3)}
+.mac b{font-weight:500;overflow-wrap:anywhere}
+
+/* ---- narrow windows (the Help window can be 520 pt wide) ---- */
+@media (max-width:700px){
+  .side{width:164px;padding:14px 6px 20px}
+  .side a{font-size:12.5px;padding:5px 8px}
+  .side .s{padding-left:8px}
+  main{padding:24px 22px 56px}
+}
+@container (max-width:440px){
+  .state{grid-template-columns:minmax(0,1fr);gap:10px}
+  .state .pics{flex-direction:row;flex-wrap:wrap}
+  .state.on h4{padding-right:0}
+  .state .now{position:static;margin-bottom:2px;justify-self:start}
+  .state.on .now{display:inline-block}
+  dl.rows div,.term{grid-template-columns:minmax(0,1fr);gap:3px}
+}
 </style>
 </head>
 <body>
-<nav class="side" id="side">
+<nav class="side" id="side" aria-label="Help topics">
+  <div class="s">Start here</div>
+  <a href="#icon" data-to="icon" class="on">The menu bar picture</a>
+  <div class="s">What you see</div>
+  <a href="#menu" data-to="menu">The drop-down</a>
+  <a href="#window" data-to="window">The window</a>
+  <a href="#procs" data-to="procs">The process list</a>
+  <a href="#numbers" data-to="numbers">What the numbers mean</a>
   <div class="s">Help</div>
-  <a data-to="numbers" class="on">What the numbers mean</a>
-  <a data-to="tight">When memory is tight</a>
-  <a data-to="keys">Keyboard shortcuts</a>
-  <div class="s" style="margin-top:18px">About</div>
-  <a data-to="icon">Menu bar icon</a>
-  <a data-to="about">What Vitals shows</a>
+  <a href="#tight" data-to="tight">When memory is tight</a>
+  <a href="#keys" data-to="keys">Keyboard shortcuts</a>
+  <a href="#menus" data-to="menus">Menus and Open at Login</a>
+  <a href="#about" data-to="about">Good to know</a>
 </nav>
 <main id="main">
-  <h1>Help</h1>
-  <p class="intro">Everything Activity Monitor shows, on one screen. Each number below says what it means and what yours is right now.</p>
+<div class="wrap">
+  <h1>Vitals Help</h1>
+  <p class="intro">Vitals shows what Activity Monitor shows, all at once. Start with the menu bar picture: it tells you when something needs you.</p>
 
+  <!-- ===== the menu bar picture: what Vinnie looks up most, so it comes first ===== -->
+  <section>
+  <h2 id="icon">The menu bar picture</h2>
+  <p class="lead">Vitals lives in the menu bar as one small picture. It never changes size, so your other icons stay put. Hold the pointer over it to read its numbers in words.</p>
+  <div class="legend"><span><i></i>Gray: all is well</span><span><i class="w"></i>Amber: strained</span><span><i class="c"></i>Red: critical, act soon</span></div>
+  <div class="states" id="states">
+    <div class="state" data-state="calm">
+      <div class="pics"><span class="mb" style="--i:0"><img class="lt" src="menubar-states-light.png" alt="Three gray dials named CPU, GPU and RAM"><img class="dk" src="menubar-states-dark.png" alt="Three gray dials named CPU, GPU and RAM"></span></div>
+      <div><span class="now">On your menu bar now</span><h4>Three gray dials: all is well</h4>
+        <p><b>What it means.</b> Each dial is one part of your Mac: CPU, GPU and RAM, left to right. The needle shows how busy it is, from empty on the left to full on the right. RAM shows how much of your memory is in use.</p>
+        <p><b>What to do.</b> Nothing. A needle can sit high and still be fine, as long as its dial stays gray.</p></div>
+    </div>
+    <div class="state" data-state="ram-warn">
+      <div class="pics"><span class="mb" style="--i:1"><img class="lt" src="menubar-states-light.png" alt="The RAM dial in amber"><img class="dk" src="menubar-states-dark.png" alt="The RAM dial in amber"></span></div>
+      <div><span class="now">On your menu bar now</span><h4>The RAM dial turns amber</h4>
+        <p><b>What it means.</b> Memory is tight. macOS is working hard to make room (memory pressure is 70% or more), or swap has grown big (45% of your RAM, and at least 4 GB), or macOS itself says memory is low.</p>
+        <p><b>What to do.</b> Quit an app or two you are not using. <a href="#tight" data-to="tight">When memory is tight</a> lists your biggest ones. The dial turns gray again when pressure is under 65% and swap is 1 GB under its line.</p></div>
+    </div>
+    <div class="state" data-state="ram-crit">
+      <div class="pics"><span class="mb" style="--i:2"><img class="lt" src="menubar-states-light.png" alt="The RAM dial in red"><img class="dk" src="menubar-states-dark.png" alt="The RAM dial in red"></span></div>
+      <div><span class="now">On your menu bar now</span><h4>The RAM dial turns red</h4>
+        <p><b>What it means.</b> Memory is critical. macOS says so, or pressure is 85% or more while swap is 75% of your RAM. Your Mac will feel slow.</p>
+        <p><b>What to do.</b> Save your work, then quit something big now. A restart empties swap. Red lets go under 80% pressure, or when swap is 1 GB under its line.</p></div>
+    </div>
+    <div class="state" data-state="busy">
+      <div class="pics"><span class="mb" style="--i:3"><img class="lt" src="menubar-states-light.png" alt="The CPU dial in amber"><img class="dk" src="menubar-states-dark.png" alt="The CPU dial in amber"></span><span class="mb" style="--i:4"><img class="lt" src="menubar-states-light.png" alt="The GPU dial in amber"><img class="dk" src="menubar-states-dark.png" alt="The GPU dial in amber"></span></div>
+      <div><span class="now">On your menu bar now</span><h4>The CPU or GPU dial turns amber</h4>
+        <p><b>What it means.</b> That part has been 85% busy or more for 30 seconds. It turns gray again under 75%. These two dials never turn red.</p>
+        <p><b>What to do.</b> Usually nothing: heavy work is meant to use it. If you did not expect it, open the window and press ⌘2 to see what is using the CPU.</p></div>
+    </div>
+    <div class="state" data-state="hot">
+      <div class="pics"><span class="mb" style="--i:5"><img class="lt" src="menubar-states-light.png" alt="A thermometer with MAC HOT, in amber"><img class="dk" src="menubar-states-dark.png" alt="A thermometer with MAC HOT, in amber"></span><span class="mb" style="--i:6"><img class="lt" src="menubar-states-light.png" alt="A thermometer with MAC HOT, in red"><img class="dk" src="menubar-states-dark.png" alt="A thermometer with MAC HOT, in red"></span></div>
+      <div><span class="now">On your menu bar now</span><h4>MAC HOT</h4>
+        <p><b>What it means.</b> Your Mac is running hot, so macOS may slow it down to cool off. Amber is hot, red is very hot. Heat has no dial, so this takes the dials' place.</p>
+        <p><b>What to do.</b> Give it air: a hard, flat surface, nothing over the vents. Quit heavy work you do not need (in the window, ⌘2 sorts by CPU). The dials come back once it cools down.</p></div>
+    </div>
+    <div class="state" data-state="disk-low">
+      <div class="pics"><span class="mb" style="--i:7"><img class="lt" src="menubar-states-light.png" alt="A drive with DISK LOW, in amber"><img class="dk" src="menubar-states-dark.png" alt="A drive with DISK LOW, in amber"></span></div>
+      <div><span class="now">On your menu bar now</span><h4>DISK LOW</h4>
+        <p><b>What it means.</b> Your Mac's disk has less than 10% free. The drop-down's Disk row says how much is left, in amber.</p>
+        <p><b>What to do.</b> Free up space: empty the Trash, delete big downloads, or open System Settings, General, Storage. The dials come back at 12% free.</p></div>
+    </div>
+    <div class="state" data-state="disk-full">
+      <div class="pics"><span class="mb" style="--i:8"><img class="lt" src="menubar-states-light.png" alt="A drive with DISK FULL, in red"><img class="dk" src="menubar-states-dark.png" alt="A drive with DISK FULL, in red"></span></div>
+      <div><span class="now">On your menu bar now</span><h4>DISK FULL</h4>
+        <p><b>What it means.</b> Less than 3% of the disk is free. Apps may fail to save, and macOS needs free space for swap.</p>
+        <p><b>What to do.</b> Free space now, biggest files first. It goes back to amber DISK LOW at 4% free.</p></div>
+    </div>
+  </div>
+  <p class="note">If the Mac is hot and the disk is low at the same time, the worse one shows (heat when they are equal). More than one dial can be amber or red at once. The drop-down and the window turn amber and red at the same moment as the menu bar.</p>
+  </section>
+
+  <!-- ===== the drop-down ===== -->
+  <section>
+  <h2 id="menu">The drop-down</h2>
+  <p class="lead">Click the menu bar picture. Six small charts show the last 5 minutes, newest on the right. They run in the dials' order: CPU, GPU, Memory, then Disk, Network and Energy.</p>
+  <dl class="rows">
+    <div><dt>CPU</dt><dd>How busy the CPU is. Under it: <b>User</b> (your apps) and <b>Sys</b> (macOS itself).</dd></div>
+    <div><dt>GPU</dt><dd>How busy the graphics chip is. Under it: the memory the GPU is using, and how many GPU cores your Mac has.</dd></div>
+    <div><dt>Memory</dt><dd>How much memory is in use. Under it: <b>RAM</b> used of your total, and <b>Swap</b> used of its total. Amber or red when memory is tight, like the RAM dial.</dd></div>
+    <div><dt>Disk</dt><dd>▲ read and ▼ write speed right now. Under them: how much space is free. It turns amber or red when the menu bar shows DISK LOW or DISK FULL.</dd></div>
+    <div><dt>Network</dt><dd>▲ in (downloads) and ▼ out (uploads), right now.</dd></div>
+    <div><dt>Energy</dt><dd><b>W for Mac</b>: the power your whole Mac is using now. Under it: the fan speed ("off" when it is still), and while plugged in, the power going into the battery ("To battery 54 W", "Battery full" or "Not charging"). A Mac with no battery shows an energy <b>score</b> instead of watts.</dd></div>
+    <div><dt>Memory by app</dt><dd>The five things using the most memory. The bar is each one's share of all your RAM. The Claude app shows as two: its sandbox (a small virtual machine that runs its tools) and the app itself. Gray words after a name say who started it. Colored dots are Claude Code sessions, one dot each (<a href="#procs" data-to="procs">colors</a>).</dd></div>
+    <div><dt>At the bottom</dt><dd>Open Vitals (⌘O), Help (⌘?) and Quit Vitals (⌘Q).</dd></div>
+  </dl>
+  <p class="note">A big number that would not fit gets shorter instead of cut off: swap reads "11.2 / 12.0 GB" from 10 GB and "116 / 117 GB" from 100 GB, and User and Sys drop their decimal when one of them is at 100.</p>
+  </section>
+
+  <!-- ===== the window ===== -->
+  <section>
+  <h2 id="window">The window</h2>
+  <p class="lead">Press ⌃⌥⌘V from anywhere, or choose Open Vitals. The same six rows, bigger and with every number, and below them every process on your Mac.</p>
+  <dl class="rows">
+    <div><dt>Top left</dt><dd>Your Mac, its chip, its memory and its macOS version.</dd></div>
+    <div><dt>Top right</dt><dd>Pick <b>5 min</b>, <b>1 hour</b> or <b>12 hours</b>. The longer charts have one point a minute. Gaps are times the Mac was asleep or Vitals was not running.</dd></div>
+    <div><dt>Hover</dt><dd>Move the pointer over the charts to read every row at that moment. Under the charts you see how long ago it was, like "−1:30" (a minute and a half ago).</dd></div>
+    <div><dt>Under the names</dt><dd>CPU shows its P and E cores, with a small bar for how busy each core is. Memory shows your total RAM, Disk the disk's name, Network the connection (like Wi-Fi), and Energy the power source ("On 96 W charger", "On power" or "On battery").</dd></div>
+    <div><dt>Beside a chart</dt><dd>The small numbers at its left are its scale: what the top line and the bottom line stand for.</dd></div>
+    <div><dt>At the bottom</dt><dd>How long the Mac has been on since it last started, and how often Vitals reads (every 2 s).</dd></div>
+  </dl>
+  <p class="body">Every number in the window is explained in <a href="#numbers" data-to="numbers">What the numbers mean</a>.</p>
+  </section>
+
+  <!-- ===== the process list ===== -->
+  <section>
+  <h2 id="procs">The process list</h2>
+  <p class="lead">Every program running on your Mac, under the charts in the window. Click a column name to sort by it. Click it again to flip the order.</p>
+  <dl class="rows">
+    <div><dt>Groups</dt><dd>An app's helper processes sit under the app, and its row adds them all up. Click ▶ (or press →) to open a group.</dd></div>
+    <div><dt>Claude Code</dt><dd>All your Claude Code sessions sit under one Claude Code row, each named after its folder. Its dot shows the model it last answered with:
+      <div class="dotkey"><span><i class="mdot m-Opus"></i>Opus (violet)</span><span><i class="mdot m-Sonnet"></i>Sonnet (orange)</span><span><i class="mdot m-Haiku"></i>Haiku (teal)</span><span><i class="mdot m-Fable"></i>Fable (pink)</span><span><i class="mdot"></i>Not known yet (gray)</span></div>
+      A dot changes with the session's next answer after a switch of model. It stays gray until the session has answered.</dd></div>
+    <div><dt>Gray words</dt><dd>After a name, they say who started it, like "Claude Code · my-project" or an app. A "node" or "python3" is named after what it runs, like "vite".</dd></div>
+    <div><dt>Search</dt><dd>Press ⌘F and type part of a name, a process number, who started it, or a model (like "Opus"). Return picks the first match. Esc clears the search.</dd></div>
+    <div><dt>"–" in a row</dt><dd>macOS keeps the memory and CPU numbers of its own processes to itself (User says root, or a name that starts with "_", like _windowserver). Vitals is not allowed to read them, so they show "–" and sort last. In the speed columns, "–" just means nothing is moving right now.</dd></div>
+    <div><dt>Quit</dt><dd>Select a row, then click <b>Quit</b> at the top right of the list (or press ⌘⌫). Vitals asks first. Then it asks the program to quit, the same as choosing Quit in its menu, so an app can still ask you to save. It never forces anything. If the program ended while Vitals was asking, and macOS gave its number to a new one, Vitals leaves the new one alone and beeps.</dd></div>
+    <div><dt>Can't quit</dt><dd>macOS's own processes, other users' processes, Vitals itself, and the Claude Code row (quit its sessions one at a time). For those the button just says "Quit" and is grayed out. If something will not quit, use Force Quit in Activity Monitor.</dd></div>
+  </dl>
+  <h3>The columns</h3>
+  <dl class="rows">
+    <div><dt>Memory</dt><dd>What it holds in memory, the same number Activity Monitor shows.</dd></div>
+    <div><dt>CPU %</dt><dd>How busy it keeps the CPU. 100% is one core fully busy, so a busy app can go over 100%.</dd></div>
+    <div><dt>CPU time</dt><dd>All the CPU time it has used since it started (hours:minutes:seconds).</dd></div>
+    <div><dt>Threads</dt><dd>How many jobs it runs at once.</dd></div>
+    <div><dt>Energy</dt><dd>Its <a href="#n-energy" data-to="n-energy">energy score</a>.</dd></div>
+    <div><dt>Disk, Net</dt><dd>Disk read, Disk write, Net in and Net out: its speeds right now.</dd></div>
+    <div><dt>User</dt><dd>Who it runs as: you, or macOS (root, or a name that starts with "_").</dd></div>
+  </dl>
+  </section>
+
+  <!-- ===== glossary with live values ===== -->
+  <section>
   <h2 id="numbers">What the numbers mean</h2>
-  <div class="terms" id="terms"></div>
+  <p class="lead">Every number in the drop-down and the window, in plain words, with what yours is right now.</p>
 
+  <h3 id="n-cpu">CPU</h3>
+  <div class="terms">
+    <div class="term"><div class="tt">CPU %</div><div class="td">How busy the CPU is overall: all its cores together, from 0 to 100%.<div class="tn">Yours: <b data-y="cpuTotal"></b></div></div></div>
+    <div class="term"><div class="tt">User, System, Idle</div><div class="td">User is work for your apps. System (Sys) is work for macOS itself. Idle is the time the CPU had nothing to do.<div class="tn">Yours: <b data-y="cpuSplit"></b></div></div></div>
+    <div class="term"><div class="tt">P and E cores</div><div class="td">Your CPU has two kinds of cores. P (performance) cores are fast. E (efficiency) cores use less power, for lighter work.<div class="tn">Yours: <b data-y="cores"></b></div></div></div>
+    <div class="term"><div class="tt">Load</div><div class="td">How many jobs want the CPU, on average over the last 1, 5 and 15 minutes. Under your number of cores is fine.<div class="tn">Yours: <b data-y="load"></b></div></div></div>
+    <div class="term"><div class="tt">Processes, Threads</div><div class="td">A process is one running program (an app can be several). A thread is one job inside a process.<div class="tn">Yours: <b data-y="counts"></b></div></div></div>
+  </div>
+
+  <h3 id="n-gpu">GPU</h3>
+  <div class="terms">
+    <div class="term"><div class="tt">GPU %</div><div class="td">How busy the graphics chip is. It draws everything on screen, and some apps use it for heavy math.<div class="tn">Yours: <b data-y="gpuPct"></b></div></div></div>
+    <div class="term"><div class="tt">Pixels, Shapes</div><div class="td">The GPU's two halves. Pixels is the part that colors pixels and runs effects. Shapes is the part that works out shapes and where they go on screen.<div class="tn">Yours: <b data-y="gpuHalves"></b></div></div></div>
+    <div class="term"><div class="tt">GPU memory</div><div class="td">What the GPU holds right now. It comes out of the same memory your apps use (Apple chips share it).<div class="tn">Yours: <b data-y="gpuMem"></b></div></div></div>
+  </div>
+
+  <h3 id="n-mem">Memory</h3>
+  <div class="terms">
+    <div class="term" data-sev="memory"><div class="tt">Memory used</div><div class="td">The memory your Mac can't hand back right away: app memory, wired and compressed, out of all your RAM. It is the RAM dial's needle. Cached files are not counted: macOS frees them the moment an app needs room.<div class="tn">Yours: <b data-y="memUsed"></b></div></div></div>
+    <div class="term" data-sev="memory"><div class="tt">Pressure</div><div class="td">How hard macOS is working to fit everything in memory. Low is good. High means your Mac is juggling, and things slow down.<div class="tn">Yours: <b data-y="pressure"></b></div></div></div>
+    <div class="term" data-sev="swap"><div class="tt">Swap</div><div class="td">Memory that did not fit, parked on the disk. Much slower than real memory. macOS adds swap 1 GB at a time as it needs it, so the total grows and shrinks. A restart empties it.<div class="tn">Yours: <b data-y="swap"></b></div></div></div>
+    <div class="term"><div class="tt">App</div><div class="td">What your apps are using. This is the part you can free by quitting things.<div class="tn">Yours: <b data-y="appMem"></b></div></div></div>
+    <div class="term"><div class="tt">Wired</div><div class="td">Memory macOS itself needs and can't move or free.<div class="tn">Yours: <b data-y="wired"></b></div></div></div>
+    <div class="term"><div class="tt">Compressed</div><div class="td">Memory macOS has squeezed to make room. Cheaper than swap, but it costs a little CPU.<div class="tn">Yours: <b data-y="compressed"></b></div></div></div>
+    <div class="term"><div class="tt">Cached</div><div class="td">Files you used lately, kept in memory so they open fast. macOS gives this back the moment an app needs it.<div class="tn">Yours: <b data-y="cached"></b></div></div></div>
+    <div class="term"><div class="tt">Swapped out</div><div class="td">All the memory written to swap since the Mac last started. Swap wears the disk a little, so a big number is a hint to quit things sooner.<div class="tn">Yours: <b data-y="swappedOut"></b></div></div></div>
+  </div>
+
+  <h3 id="n-disk">Disk</h3>
+  <div class="terms">
+    <div class="term"><div class="tt">Read, write</div><div class="td">How fast data is being read from and written to your disk right now.<div class="tn">Yours: <b data-y="diskRW"></b></div></div></div>
+    <div class="term"><div class="tt">Read today, Written today</div><div class="td">Data read and written since midnight. Lots of swap makes Written climb, and disks can only take so much writing in their life.<div class="tn">Yours: <b data-y="diskToday"></b></div></div></div>
+    <div class="term" data-sev="disk"><div class="tt">Free, Used, Capacity</div><div class="td">Space on your Mac's disk. Under 10% free shows DISK LOW in the menu bar, under 3% DISK FULL.<div class="tn">Yours: <b data-y="diskSpace"></b></div></div></div>
+  </div>
+
+  <h3 id="n-net">Network</h3>
+  <div class="terms">
+    <div class="term"><div class="tt">In, out</div><div class="td">How fast data is coming in (downloads) and going out (uploads) right now.<div class="tn">Yours: <b data-y="netRW"></b></div></div></div>
+    <div class="term"><div class="tt">Packets</div><div class="td">Data travels in small pieces called packets. This is how many arrive and leave each second.<div class="tn">Yours: <b data-y="packets"></b></div></div></div>
+    <div class="term"><div class="tt">Received today, Sent today</div><div class="td">Data in and out since midnight.<div class="tn">Yours: <b data-y="netToday"></b></div></div></div>
+  </div>
+
+  <h3 id="n-energy">Energy</h3>
+  <div class="terms">
+    <div class="term"><div class="tt">Power draw</div><div class="td">How much power your whole Mac is using right now, in watts (W). The drop-down says "W for Mac". Everyday work is about 5 to 15 W; heavy work goes well past that. On battery, higher drains it faster. A Mac with no battery can't measure this, so it shows the energy score instead.<div class="tn">Yours: <b data-y="power"></b></div></div></div>
+    <div class="term"><div class="tt">To battery</div><div class="td">While plugged in, the power going into the battery right now. The charger gives this on top of the power draw. It drops as the battery fills, and reads 0 ("Battery full" or "Not charging") once it is full or held at a limit.<div class="tn">Yours: <b data-y="toBattery"></b></div></div></div>
+    <div class="term"><div class="tt">Energy score</div><div class="td">A rough score for how much energy something uses, in the process list's Energy column. It has no unit: 100 is about one CPU core kept fully busy. Over 20 for one app is a lot.<div class="tn">Busiest now: <b data-y="topEnergy"></b></div></div></div>
+    <div class="term"><div class="tt">Battery, Time left</div><div class="td">How full the battery is. On battery, Time left is how long macOS thinks it will last. While plugged in, To battery takes its place.<div class="tn">Yours: <b data-y="battery"></b></div></div></div>
+    <div class="term"><div class="tt">Health, Cycles</div><div class="td">Health is how much the battery holds now, compared with when it was new. A cycle is one full battery's worth of use.<div class="tn">Yours: <b data-y="health"></b></div></div></div>
+    <div class="term" data-sev="heat"><div class="tt">Thermal</div><div class="td">How hot macOS says the Mac is: Nominal (fine), Fair (warm), Serious (hot, shows MAC HOT in amber) or Critical (very hot, MAC HOT in red).<div class="tn">Yours: <b data-y="thermal"></b></div></div></div>
+    <div class="term"><div class="tt">Fan</div><div class="td">How fast the fan spins, in turns a minute (rpm). "Off" means it is still. Left out on Macs where it can't be read.<div class="tn">Yours: <b data-y="fan"></b></div></div></div>
+  </div>
+  </section>
+
+  <!-- ===== when memory is tight ===== -->
+  <section>
   <h2 id="tight">When memory is tight</h2>
+  <p class="lead">When the RAM dial turns amber or red, free memory, biggest first. This list is made from what is running right now.</p>
   <ol class="steps" id="steps"></ol>
-  <div class="dont">Leave kernel_task and WindowServer alone. They are macOS itself, and Vitals won't quit them: Quit is only offered for your own apps and processes. System processes (User says root, or a name starting with "_") show who owns them, but macOS keeps their memory and CPU numbers to itself, so those read "–".</div>
+  <p class="note">Leave kernel_task and WindowServer alone. They are macOS itself, and Vitals won't quit them.</p>
+  </section>
 
+  <!-- ===== shortcuts ===== -->
+  <section>
   <h2 id="keys">Keyboard shortcuts</h2>
+  <h3>Anywhere</h3>
   <div class="keys">
-    <div class="kk"><kbd class="k">⌃</kbd><kbd class="k">⌥</kbd><kbd class="k">⌘</kbd><kbd class="k">V</kbd></div><div class="kd">Open or hide Vitals from anywhere</div>
-    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">F</kbd></div><div class="kd">Search processes</div>
+    <div class="kk"><kbd class="k">⌃</kbd><kbd class="k">⌥</kbd><kbd class="k">⌘</kbd><kbd class="k">V</kbd></div><div class="kd">Open the window, or close it when it is in front</div>
+  </div>
+  <h3>In the drop-down</h3>
+  <div class="keys">
+    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">O</kbd></div><div class="kd">Open the window</div>
+    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">?</kbd></div><div class="kd">This help</div>
+    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">Q</kbd></div><div class="kd">Quit Vitals</div>
+  </div>
+  <h3>In the window</h3>
+  <div class="keys">
+    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">F</kbd></div><div class="kd">Search processes (Return picks the first match, Esc clears)</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">1</kbd></div><div class="kd">Sort by memory</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">2</kbd></div><div class="kd">Sort by CPU</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">3</kbd></div><div class="kd">Sort by energy</div>
     <div class="kk"><kbd class="k">↑</kbd><kbd class="k">↓</kbd></div><div class="kd">Move through the list</div>
-    <div class="kk"><kbd class="k">←</kbd><kbd class="k">→</kbd></div><div class="kd">Collapse or expand a group</div>
+    <div class="kk"><kbd class="k">←</kbd><kbd class="k">→</kbd></div><div class="kd">Close or open a group (← on a helper goes to its app)</div>
+    <div class="kk"><kbd class="k">Esc</kbd></div><div class="kd">Unselect the row</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">⌫</kbd></div><div class="kd">Quit the selected app (asks first)</div>
     <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">?</kbd></div><div class="kd">This help</div>
+    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">W</kbd></div><div class="kd">Close the window (Vitals keeps running)</div>
+    <div class="kk"><kbd class="k">⌘</kbd><kbd class="k">Q</kbd></div><div class="kd">Quit Vitals</div>
   </div>
+  </section>
 
-  <h2 id="icon">Menu bar icon</h2>
-  <p class="body">A small icon that always keeps the same width, so it never pushes your other icons around. Click it for the numbers and the top memory users. The numbers run top to bottom the way the dials run left to right: CPU, GPU, then Memory (the RAM dial), and after them Disk, Network and Energy. The window's charts are in the same order. Right-click or ⌃-click it for Open at Login, Help and Quit. Vitals opens at login by itself; untick Open at Login there if you don't want that. If another app already uses ⌃⌥⌘V, that menu says so.</p>
-  <img class="states lt" src="menubar-states-light.png" alt="Menu bar icon states"><img class="states dk" src="menubar-states-dark.png" alt="Menu bar icon states">
-  <div class="st t"><div class="k">Calm</div><div class="x">Three dials: CPU, GPU and RAM, left to right. Each needle shows how busy that part is. RAM is memory used, the same number as the window.</div></div>
-  <div class="st t"><div class="k">Strained</div><div class="x">That dial and its name turn amber. RAM: pressure 70%+, or swap over 45% of your RAM (8 GB on an 18 GB Mac). CPU or GPU: 85%+ for 30 seconds. Amber lets go a little under the line it came on at (pressure under 65%, CPU or GPU under 75%), so it doesn't flicker; the menu and the window turn amber and back at the same moment as the icon. If the Mac is hot or the disk is under 10% free, the dials give way to an amber picture that says what it is: a thermometer with MAC HOT, or a drive with DISK LOW. The dials come back when the Mac cools down or you free up space (12% free or more). The menu's Disk row says how much is free, in the same amber or red.</div></div>
-  <div class="st t"><div class="k">Critical</div><div class="x">Red instead of amber: macOS says memory is critical, or pressure is 85%+ with swap over 75% of your RAM, the Mac is overheating (the thermometer and MAC HOT turn red), or the disk is under 3% free (a red drive with DISK FULL). Heat and disk win over the dials; otherwise every strained dial shows its own color.</div></div>
+  <!-- ===== menus and login ===== -->
+  <section>
+  <h2 id="menus">Menus and Open at Login</h2>
+  <dl class="rows">
+    <div><dt>Click</dt><dd>The menu bar picture opens the drop-down.</dd></div>
+    <div><dt>Right-click</dt><dd>Or Control-click: a short menu with Open Vitals, Vitals Help, Open at Login and Quit Vitals. If another app or a macOS shortcut already uses ⌃⌥⌘V, that menu says so. Open Vitals still works from there.</dd></div>
+    <div><dt>Open at Login</dt><dd>Vitals starts by itself when you log in. Untick Open at Login to stop that; it stays off until you tick it again. If it shows a dash and says "allow in Settings", macOS is waiting for your OK: click it to open System Settings, General, Login Items, and turn Vitals on there.</dd></div>
+    <div><dt>Move it</dt><dd>Hold ⌘ and drag the picture along the menu bar. It keeps its new place.</dd></div>
+    <div><dt>Quit Vitals</dt><dd>Takes the picture away. Open Vitals from your Applications folder to bring it back.</dd></div>
+  </dl>
+  </section>
 
-  <h2 id="about">What Vitals shows</h2>
-  <p class="body">Vitals reads the same counters Activity Monitor does, every 2 seconds, and puts all five of its tabs on one screen: <b>CPU, Memory, Energy, Disk and Network</b>. The list at the bottom has every Activity Monitor column at once. Helper processes sit under the app they belong to, and your Claude Code sessions are grouped together with a dot in their model's color (purple Opus, orange Sonnet, teal Haiku, pink Fable). Each dot is read from that session's own latest answer, so it follows a switch of model; it stays gray until Vitals can tell. A process on its own says in gray who started it, like "Claude Code · my-project", and a "node" or "python3" is named after what it runs, like "vite". A number is never cut off: a very big one is shortened instead, so 1,919 GB reads 1.92 TB, a load of 118.4 reads 118, and a total for today or a speed loses its decimal from 100. In the menu, where a line has to stay clear of its chart, swap reads 11.2 / 12.0 GB from 10 GB and 116 / 117 GB from 100 GB, and User and Sys lose their decimal when one of them is at 100.</p>
-  <p class="body">Colors only show up when something needs you: amber when something is strained, red when it's critical. Everything healthy stays gray.</p>
-  <p class="body" id="aboutMac"></p>
+  <!-- ===== good to know ===== -->
+  <section>
+  <h2 id="about">Good to know</h2>
+  <h3>How often Vitals reads</h3>
+  <p class="body">Every 2 seconds. It keeps going with the lid shut or the screen locked, as long as the Mac is awake, so the charts have no gaps when you come back. While someone else's login is on the screen, it reads once a minute.</p>
+  <h3>Where the history is kept</h3>
+  <p class="body">The 1-hour and 12-hour charts are saved in <code>~/Library/Application Support/Vitals/history.json</code>, a small file (about 60 KB). Vitals saves it every 5 minutes, when it quits and before the Mac sleeps, and drops anything older than 12 hours. Deleting the file only clears those charts. The 5-minute charts are not saved. The "today" totals start over at midnight.</p>
+  <h3>Why the numbers differ a little from Activity Monitor</h3>
+  <ul class="list">
+    <li>The two apps read at different moments, and busy numbers change every second.</li>
+    <li>Vitals adds an app's helpers into the app's row. Activity Monitor lists them one by one.</li>
+    <li>Vitals can't read the memory or CPU of macOS's own processes (<a href="#procs" data-to="procs">why</a>), so they are not in its totals.</li>
+    <li>The energy score is Vitals' own estimate, from CPU use and how often a program wakes up. Apple's exact formula is not public.</li>
+    <li>Memory counts 1 GB as 1,024 MB, like Activity Monitor. Disk and network count 1 GB as 1,000 MB, like Finder.</li>
+  </ul>
+  <h3>Big numbers get shorter, never cut off</h3>
+  <p class="body">1,919 GB reads 1.92 TB, a load of 118.4 reads 118, and a total for today loses its decimal from 100 GB. In the process list a speed loses its decimal from 100 MB/s.</p>
+  <h3>Colors</h3>
+  <p class="body">Colors only show up when something needs you: <span class="amber">amber</span> when something is strained, <span class="red">red</span> when it is critical. Everything else stays gray. The one other color is the model dot on Claude Code sessions.</p>
+  <p class="mac" id="aboutMac"></p>
+  </section>
+</div>
 </main>
 
 <script src="app.js"></script>
 <script>
 (function () {
   "use strict";
-  var V = Vitals, F = V.F, $ = function (id) { return document.getElementById(id); };
-
-  // sidebar
+  var V = Vitals, F = V.F, isNum = V.isNum, GiB = V.GiB, $ = function (id) { return document.getElementById(id); };
   var main = $("main");
-  $("side").addEventListener("click", function (e) {
-    var a = e.target.closest("a[data-to]"); if (a) V.scrollTo(a.dataset.to);
-  });
-  main.addEventListener("scroll", function () {
-    var ids = ["numbers", "tight", "keys", "icon", "about"], cur = ids[0];
-    ids.forEach(function (id) { if ($(id).getBoundingClientRect().top < 140) cur = id; });
-    if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = "about";
-    document.querySelectorAll(".side a").forEach(function (a) { a.classList.toggle("on", a.dataset.to === cur); });
-  });
 
-  function term(t, d, yours, alert) {
-    return '<div class="term' + (alert ? " alert sev-" + alert : "") + '"><div class="tt">' + t + '</div><div class="td">' + d + '</div><div class="tn">' + yours + "</div></div>";
+  /* ---------- navigation: the sidebar and in-page links scroll; the sidebar follows the scroll ---------- */
+  var heads = [].slice.call(document.querySelectorAll("main h2[id]"));
+  function mark(id) {
+    document.querySelectorAll(".side a").forEach(function (a) { a.classList.toggle("on", a.dataset.to === id); });
   }
-  V.onUpdate(function (s) {
-    var m = s.memory || {}, c = s.cpu || {}, d = s.disk || {}, h = s.host || {}, e = s.energy || {}, g = s.gpu || {};
-    var ms = V.memState(s), sev = ms === "ok" ? "" : ms;
-    var topEnergy = V.flat(s.processes).filter(function (p) { return p.kind !== "group" && !(p.children && p.children.length); })
-      .sort(function (a, b) { return (b.energy || 0) - (a.energy || 0); })[0];
-    var cores = (c.cores || []).length;
-    $("terms").innerHTML = [
-      term("Memory pressure", "How hard macOS is working to fit everything in memory. Low is good. High means your Mac is juggling.",
-        "Yours: <b>" + F.pct(m.pressurePct) + "%, " + (ms === "crit" ? "critical" : ms === "warn" ? "strained" : "normal") + "</b>", sev),
-      term("RAM used", "The memory your Mac can't hand back right away: app memory, wired and compressed, out of all the RAM it has. The menu shows it as used / total, next to the % used. Cached files aren't counted: macOS frees them the moment an app needs room.",
-        "Yours: <b>" + F.gb(m.usedBytes, 1) + " of " + F.gb(m.totalBytes, 0) + " GB</b>"),
-      term("Swap", "Memory overflow parked on the SSD. Much slower than real memory, and it wears the SSD. macOS adds swap 1 GB at a time as it needs it, so the total grows and shrinks.",
-        "Yours: <b>" + F.gb(m.swapUsedBytes) + " of " + F.gb(m.swapTotalBytes) + " GB</b>", V.swapCls(s) === "c" ? "crit" : V.swapCls(s) === "w" ? "warn" : ""),
-      term("Compressed", "Memory macOS has squashed to make room. Cheaper than swap, but it costs a little CPU.", "Yours: <b>" + F.gb(m.compressedBytes) + " GB</b>"),
-      term("Wired", "Memory macOS itself needs and can't move or free. You can't change it.", "Yours: <b>" + F.gb(m.wiredBytes) + " GB</b>"),
-      term("App memory", "What your apps are using right now. This is the part you can free by quitting things.", "Yours: <b>" + F.gb(m.appBytes) + " GB</b>"),
-      term("Cached files", "Recently used files kept in memory for speed. macOS gives it back the moment an app needs it.", "Yours: <b>" + F.gb(m.cachedBytes) + " GB</b>"),
-      term("Power draw", "How much power your whole Mac is using to run right now, in watts (W), as the Energy chart shows it (the drop-down says \"W for Mac\"). Everyday work is roughly 5 to 15 W; heavy work goes well past that. On battery, higher drains it faster. Macs without a battery can't measure this, so their Energy chart shows the energy score instead.",
-        "Yours: <b>" + (V.isNum(e.watts) ? e.watts.toFixed(1) + " W" : "–") + "</b>"),
-      term("To battery", "While plugged in, how much power is going into the battery right now, in watts. The charger supplies that on top of what your Mac uses to run (the Power draw above), so the charger's own output is the two added together. It drops as the battery fills, and reads 0 once it's full or held at a limit.",
-        "Yours: <b>" + (e.pluggedIn && V.isNum(e.batteryW) ? e.batteryW.toFixed(1) + " W" : V.isNum(e.batteryPct) && !e.pluggedIn ? "on battery" : "–") + "</b>"),
-      term("GPU", "The graphics chip. Pixels is how busy the part that colors pixels and runs effects is; Shapes is the part that works out shapes and where they go on screen. Memory is what the GPU holds right now, out of the same RAM your apps use (Apple chips share it).",
-        "Yours: <b>" + F.pct(g.pct) + "% · Pixels " + F.pct(g.rendererPct) + "% · Shapes " + F.pct(g.tilerPct) + "% · " + F.gb(g.memBytes, 1) + " GB</b>"),
-      term("Energy impact", "A rough score for one app, in the Energy column of the app list. It has no unit: 100 is about one CPU core kept fully busy. Higher drains the battery faster. Over 20 for one app is a lot.",
-        "Highest: <b>" + (topEnergy ? F.esc(V.friendly(topEnergy)) + ", " + F.pct(topEnergy.energy, 1) : "–") + "</b>"),
-      term("Load average", "How many jobs are waiting for the CPU, averaged over 1, 5 and 15 minutes. Under " + (cores || "your core count") + " (your core count) is fine.",
-        "Yours: <b>" + (c.load || []).map(function (x) { return F.pct(x, 1); }).join(" · ") + "</b>"),
-      term("Chart range", "The full window's charts show the last 5 minutes, the last hour or the last 12 hours: pick at its top right. The longer ones show a point a minute, with gaps where the Mac slept. Vitals keeps reading with the lid shut, as long as the Mac is awake. The hour and 12-hour history is kept when Vitals or the Mac restarts; the time Vitals wasn't running shows as a gap. The menu always shows 5 minutes.",
-        "Switch: <b>5 min · 1 hour · 12 hours</b>"),
-      term("SSD written today", "Data written to your drive since midnight. Lots of swap makes this climb, and SSDs have a lifetime limit.",
-        "Yours: <b>" + F.bytes(d.writtenTodayBytes) + "</b>")
-    ].join("");
+  // A jump (a link here, or Swift's Vitals.scrollTo(section)) marks its section at once and holds the mark while the
+  // page glides there: a section near the end can't reach the top, and would otherwise light up the last one.
+  var hold = 0, go = V.scrollTo;
+  function sectionOf(id) {
+    var el = document.getElementById(id), sec = el && el.closest("section"), h = sec && sec.querySelector("h2[id]");
+    return h ? h.id : null;
+  }
+  V.scrollTo = function (id) {
+    go(id);
+    var sec = sectionOf(id);
+    if (sec) { mark(sec); hold = Date.now() + 900; }
+  };
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest("a[data-to]");
+    if (!a) return;
+    e.preventDefault();
+    V.scrollTo(a.dataset.to);
+  });
+  var spy = 0;
+  main.addEventListener("scroll", function () {
+    if (spy || Date.now() < hold) return;
+    spy = requestAnimationFrame(function () {
+      spy = 0;
+      var top = main.getBoundingClientRect().top, cur = heads[0].id;
+      heads.forEach(function (h) { if (h.getBoundingClientRect().top - top < 120) cur = h.id; });
+      if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = heads[heads.length - 1].id;
+      mark(cur);
+    });
+  });
 
-    // steps, built from what's actually running
+  /* ---------- "Yours:" values. Each returns a string, or null when the feed doesn't have it ("–"). ---------- */
+  function n(v, d, unit) { return isNum(v) ? v.toFixed(d || 0) + (unit || "") : null; }
+  function gb(b, d) { return isNum(b) ? (b / GiB).toFixed(d == null ? 2 : d) + " GB" : null; }
+  function size(b) { var p = F.sizeParts(b); return p ? p[0] + " " + p[1] : null; }
+  function rate(b) { var p = F.rateParts(b); return isNum(b) ? p[0] + " " + p[1] : null; }
+  function int(v) { return isNum(v) ? F.int(v) : null; }
+  // "a · b · c" from [label, value] pairs: a missing value reads "–"; all missing is just "–"
+  function parts(list, sep) {
+    list = list.filter(Boolean);
+    if (!list.some(function (p) { return p[1] != null; })) return null;
+    return list.map(function (p) { var v = p[1] == null ? "–" : p[1]; return p[0] ? p[0].replace("%s", v) : v; }).join(sep || " · ");
+  }
+  function coreCount(c, h) {
+    var k = Array.isArray(c.cores) ? c.cores : [];
+    var p = k.filter(function (x) { return x && x.kind === "P"; }).length, e = k.filter(function (x) { return x && x.kind === "E"; }).length;
+    if (p || e) return { p: p, e: e };
+    return { p: isNum(h.pCores) ? h.pCores : null, e: isNum(h.eCores) ? h.eCores : null };
+  }
+  var Y = {
+    cpuTotal: function (s, c) { return n(isNum(c.totalPct) ? c.totalPct : isNum(c.userPct) && isNum(c.systemPct) ? c.userPct + c.systemPct : null, 0, "%"); },
+    cpuSplit: function (s, c) { return parts([["User %s", n(c.userPct, 1, "%")], ["System %s", n(c.systemPct, 1, "%")], ["Idle %s", n(c.idlePct, 1, "%")]]); },
+    // P and E cores from the per-core list when it has them, else from the host block; a missing count reads "–"
+    cores: function (s, c, h) { var k = coreCount(c, h); return k.p == null && k.e == null ? null : (k.p == null ? "–" : k.p) + " P + " + (k.e == null ? "–" : k.e) + " E cores"; },
+    load: function (s, c, h) {
+      var l = Array.isArray(c.load) ? c.load : [], k = coreCount(c, h), all = k.p != null && k.e != null ? k.p + k.e : 0;
+      var v = parts(l.slice(0, 3).map(function (x) { return ["", n(x, 1)]; }));
+      return v && all ? v + " (" + all + " cores)" : v;
+    },
+    counts: function (s) { var t = s.totals || {}; return parts([["%s processes", int(t.processes)], ["%s threads", int(t.threads)]], ", "); },
+    gpuPct: function (s) { return n((s.gpu || {}).pct, 0, "%"); },
+    gpuHalves: function (s) { var g = s.gpu || {}; return parts([["Pixels %s", n(g.rendererPct, 0, "%")], ["Shapes %s", n(g.tilerPct, 0, "%")]]); },
+    gpuMem: function (s) { return gb((s.gpu || {}).memBytes, 1); },
+    memUsed: function (s, c, h, m) {
+      var pct = isNum(m.usedBytes) && m.totalBytes > 0 ? n(m.usedBytes / m.totalBytes * 100, 0, "%") : null;
+      return parts([["", pct], ["%s", isNum(m.usedBytes) && isNum(m.totalBytes) ? (m.usedBytes / GiB).toFixed(1) + " of " + (m.totalBytes / GiB).toFixed(0) + " GB" : null]]);
+    },
+    pressure: function (s, c, h, m) {
+      if (!isNum(m.pressurePct)) return null;
+      var st = (s.strain || {}).memory;
+      return n(m.pressurePct, 0, "%") + (st === "crit" ? ", critical" : st === "warn" ? ", strained" : st === "ok" ? ", normal" : "");
+    },
+    swap: function (s, c, h, m) { return isNum(m.swapUsedBytes) ? (m.swapUsedBytes / GiB).toFixed(2) + " of " + (isNum(m.swapTotalBytes) ? (m.swapTotalBytes / GiB).toFixed(2) : "–") + " GB" : null; },
+    appMem: function (s, c, h, m) { return gb(m.appBytes); },
+    wired: function (s, c, h, m) { return gb(m.wiredBytes); },
+    compressed: function (s, c, h, m) { return gb(m.compressedBytes); },
+    cached: function (s, c, h, m) { return gb(m.cachedBytes); },
+    swappedOut: function (s, c, h, m) { var b = m.swapOutBytesSinceBoot; return isNum(b) ? (b >= 1000 * GiB ? (b / GiB / 1024).toFixed(2) + " TB" : Math.round(b / GiB) + " GB") : null; },
+    diskRW: function (s) { var d = s.disk || {}; return parts([["%s read", rate(d.readBps)], ["%s write", rate(d.writeBps)]], ", "); },
+    diskToday: function (s) { var d = s.disk || {}; return parts([["%s read", size(d.readTodayBytes)], ["%s written", size(d.writtenTodayBytes)]], ", "); },
+    diskSpace: function (s) {
+      var d = s.disk || {}, pct = isNum(d.freeBytes) && d.totalBytes > 0 ? " (" + Math.round(d.freeBytes / d.totalBytes * 100) + "%)" : "";
+      return isNum(d.freeBytes) ? size(d.freeBytes) + " free" + pct + (isNum(d.totalBytes) ? " of " + size(d.totalBytes) : "") : null;
+    },
+    netRW: function (s) { var x = s.network || {}; return parts([["%s in", rate(x.inBps)], ["%s out", rate(x.outBps)]], ", "); },
+    packets: function (s) { var x = s.network || {}; var v = parts([["%s in", int(x.packetsInPs)], ["%s out", int(x.packetsOutPs)]], ", "); return v && v + " a second"; },
+    netToday: function (s) { var x = s.network || {}; return parts([["%s received", size(x.inTodayBytes)], ["%s sent", size(x.outTodayBytes)]], ", "); },
+    power: function (s, c, h, m, e) { return n(e.watts, 1, " W"); },
+    toBattery: function (s, c, h, m, e) {
+      if (e.pluggedIn === true) return n(e.batteryW, 1, " W");
+      return e.pluggedIn === false && isNum(e.batteryPct) ? "none, on battery" : null;
+    },
+    topEnergy: function (s) {
+      var top = V.flat(s.processes).filter(function (p) { return p && p.kind !== "group" && !(p.children && p.children.length) && isNum(p.energy); })
+        .sort(function (a, b) { return b.energy - a.energy; })[0];
+      return top ? F.esc(V.friendly(top)) + ", " + top.energy.toFixed(1) : null;
+    },
+    battery: function (s, c, h, m, e) {
+      if (!isNum(e.batteryPct)) return null;
+      return Math.round(e.batteryPct) + "%" + (e.pluggedIn ? ", plugged in" : isNum(e.minutesLeft) ? ", " + F.hm(e.minutesLeft).replace(" min", " m") + " left" : "");
+    },
+    health: function (s, c, h, m, e) { return isNum(e.batteryPct) || isNum(e.healthPct) ? parts([["%s health", n(e.healthPct, 0, "%")], ["%s cycles", int(e.cycles)]], ", ") : null; },
+    thermal: function (s, c, h, m, e) { return { nominal: "Nominal", fair: "Fair", serious: "Serious", critical: "Critical" }[e.thermal] || null; },
+    fan: function (s, c, h, m, e) { return isNum(e.fanRPM) ? (e.fanRPM > 0 ? F.int(e.fanRPM) + " rpm" : "Off") : null; }
+  };
+  var slots = [].slice.call(document.querySelectorAll("[data-y]"));
+  slots.forEach(function (b) { if (!Y[b.dataset.y]) console.error("help: no value for data-y=" + b.dataset.y); });
+
+  /* ---------- the menu bar card that matches what the menu bar shows now (StatusIcon.State) ---------- */
+  function barStates(s) {
+    var st = s.strain;
+    if (!st || typeof st !== "object") return [];   // no verdict in the feed: claim nothing
+    function lv(k) { return st[k] === "crit" ? 2 : st[k] === "warn" ? 1 : 0; }
+    var heat = lv("heat"), disk = lv("disk");
+    if (heat || disk) return [heat >= disk ? "hot" : disk === 2 ? "disk-full" : "disk-low"];
+    var out = [], mem = lv("memory");
+    if (mem) out.push(mem === 2 ? "ram-crit" : "ram-warn");
+    if (lv("cpu") || lv("gpu")) out.push("busy");
+    return out.length ? out : ["calm"];
+  }
+
+  function set(el, html) { if (el.innerHTML !== html) el.innerHTML = html; }
+  function sevOf(s, k) { var v = (s.strain || {})[k]; return v === "crit" || v === "warn" ? v : ""; }
+
+  V.onUpdate(function (s) {
+    s = s || {};
+    var c = s.cpu || {}, h = s.host || {}, m = s.memory || {}, e = s.energy || {};
+    slots.forEach(function (b) {
+      var f = Y[b.dataset.y], v = null;
+      try { v = f ? f(s, c, h, m, e) : null; } catch (err) { console.error(err); }
+      set(b, v == null || v === "" ? "–" : String(v));
+    });
+    document.querySelectorAll(".term[data-sev]").forEach(function (t) {
+      var sev = sevOf(s, t.dataset.sev);
+      t.classList.toggle("sev-warn", sev === "warn"); t.classList.toggle("sev-crit", sev === "crit");
+    });
+    var now = barStates(s);
+    document.querySelectorAll(".state").forEach(function (el) { el.classList.toggle("on", now.indexOf(el.dataset.state) >= 0); });
+
+    // what to quit first, from what's running
+    var procs = Array.isArray(s.processes) ? s.processes : [];
     var steps = [], app = null, cc = null, browser = null;
-    (s.processes || []).forEach(function (p) {
+    procs.forEach(function (p) {
+      if (!p) return;
       if (p.id === "group:claude") app = p;
       else if (p.id === "group:claude-code") cc = p;
       else if (/^(Safari|Google Chrome|Arc|Firefox)$/.test(p.name) && !browser) browser = p;
     });
     var sandbox = app && (app.children || []).filter(function (k) { return /sandbox|virtual/i.test(k.name); })[0];
-    if (app) steps.push("<b>Quit Claude when you're not using it.</b> " + (sandbox ? "Its sandbox holds about " + F.gbShort(sandbox.memBytes) + ". " : "") + "Quitting frees about " + F.gbShort(app.memBytes) + ".");
+    if (app && isNum(app.memBytes)) steps.push("<b>Quit Claude when you're not using it.</b> " + (sandbox && isNum(sandbox.memBytes) ? "Its sandbox holds about " + F.gbShort(sandbox.memBytes) + ". " : "") + "Quitting frees about " + F.gbShort(app.memBytes) + ".");
     if (cc && cc.children && cc.children.length) {
-      var mem = cc.children.map(function (k) { return k.memBytes || 0; }).sort(function (a, b) { return a - b; });
-      steps.push("<b>Close Claude Code sessions you're done with.</b> You have " + cc.children.length + "; each holds " + F.gbShort(mem[0]) + (mem.length > 1 ? " to " + F.gbShort(mem[mem.length - 1]) : "") + ".");
+      var mem = cc.children.map(function (k) { return k.memBytes; }).filter(isNum).sort(function (a, b) { return a - b; });
+      steps.push("<b>Close Claude Code sessions you're done with.</b> You have " + cc.children.length + "." +
+        (mem.length ? " Each holds " + F.gbShort(mem[0]) + (mem.length > 1 && mem[mem.length - 1] !== mem[0] ? " to " + F.gbShort(mem[mem.length - 1]) : "") + "." : ""));
     }
-    if (browser) steps.push("<b>Close " + F.esc(browser.name) + " tabs you don't need.</b> " + F.esc(browser.name) + " is using " + F.gbShort(browser.memBytes) + ".");
-    var big = (s.processes || []).filter(function (p) { return (p.kind === "app" || /^group:/.test(p.id)) && p.pid != null && p !== app && p !== browser && p !== cc && p.name !== "Vitals"; })
-      .sort(function (a, b) { return (b.memBytes || 0) - (a.memBytes || 0); })[0];
-    if (big && big.memBytes > 0.5 * V.GiB) steps.push("<b>Quit " + F.esc(big.name) + " if you're not using it.</b> It holds " + F.gbShort(big.memBytes) + ".");
-    steps.push("<b>Restart now and then.</b> It empties swap." + (h.uptimeSec ? " Yours has been up " + F.uptime(h.uptimeSec) + "." : ""));
-    $("steps").innerHTML = steps.map(function (x) { return "<li><span>" + x + "</span></li>"; }).join("");
+    if (browser && isNum(browser.memBytes)) steps.push("<b>Close " + F.esc(browser.name) + " tabs you don't need.</b> " + F.esc(browser.name) + " is using " + F.gbShort(browser.memBytes) + ".");
+    var big = procs.filter(function (p) { return p && (p.kind === "app" || /^group:/.test(p.id)) && p.pid != null && p !== app && p !== browser && p !== cc && p.name !== "Vitals" && isNum(p.memBytes); })
+      .sort(function (a, b) { return b.memBytes - a.memBytes; })[0];
+    if (big && big.memBytes > 0.5 * GiB) steps.push("<b>Quit " + F.esc(big.name) + " if you're not using it.</b> It holds " + F.gbShort(big.memBytes) + ".");
+    steps.push("<b>Restart now and then.</b> It empties swap." + (isNum(h.uptimeSec) && h.uptimeSec > 0 ? " Yours has been on for " + F.uptime(h.uptimeSec) + "." : ""));
+    set($("steps"), steps.map(function (x) { return "<li><span>" + x + "</span></li>"; }).join(""));
 
-    $("aboutMac").innerHTML = "This Mac: <b>" + [h.model, h.chip, h.memBytes ? F.gbShort(h.memBytes) + " memory" : null,
-      (h.pCores || h.eCores) ? (h.pCores + h.eCores) + "-core CPU" : null, h.gpuCores ? h.gpuCores + "-core GPU" : null, h.os].filter(Boolean).join(", ") + "</b>.";
+    var cores = isNum(h.pCores) || isNum(h.eCores) ? (h.pCores || 0) + (h.eCores || 0) : 0;
+    var mac = [h.model, h.chip, isNum(h.memBytes) ? F.gbShort(h.memBytes) + " memory" : null,
+      cores ? cores + "-core CPU" : null, isNum(h.gpuCores) && h.gpuCores ? h.gpuCores + "-core GPU" : null, h.os]
+      .filter(function (x) { return x != null && x !== ""; }).map(F.esc);
+    set($("aboutMac"), mac.length ? "This Mac: <b>" + mac.join(", ") + "</b>" : "");
   });
 })();
 </script>
