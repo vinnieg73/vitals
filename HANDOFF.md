@@ -1,11 +1,13 @@
 # Vitals — handoff
 
-_Last updated 2026-12-18 by Claude (thread "Revamp Vitals with Fable"): the **revamp is on the branch
-`fable-revamp`, version 1.4 (build 104), built and checked on the Mac (all green, see below), NOT merged, NOT
-installed**. `main` and the installed app are still 1.3 (tag `v1.3`). Merging to main, tagging `v1.4` and installing
-need Vinnie's own typed words. See "The 1.4 revamp" just below for what changed and what the Mac measured._
+_Last updated 2026-12-18 UTC (the evening of 2026-12-17 in New York) by Claude (thread "Revamp Vitals with
+Fable"): **version 1.4 is merged to `main`, tagged `v1.4` and installed**, on Vinnie's typed words ("Commit, push,
+merge fable-revamp into main, tag v1.4 and install Vitals 1.4."). Nothing is half done. Still owed: Vinnie's look at
+a few things only his real screen shows, and the CPU check in a light menu bar (see "The install of 1.4" and
+"Vinnie still owes a look"). The next version is 1.5 (build 105). The branch `fable-revamp` is still there, here
+and on GitHub, fully merged; deleting it is Vinnie's call._
 
-## The 1.4 revamp (branch `fable-revamp`, 2026-12-18)
+## The 1.4 revamp (merged to main as 74169cb, 2026-12-18)
 Vinnie asked for a "Fable revamp": five Opus helpers, one area each, every change read by the lead (Fable) before
 it was merged into the branch. Core feel and every decision in "Decisions Vinnie already made" are unchanged.
 
@@ -81,8 +83,9 @@ it was merged into the branch. Core feel and every decision in "Decisions Vinnie
    drop-down is 601 pt long with this Mac's live numbers, before and after. Not checkable hidden: the sidebar
    following the scroll (see CLAUDE.md, "Help": no animation frames off screen); Chromium checks it.
 6. `--dump --bench` before and after: the "without process rows" figure dropped from about 1.6 ms to 0.5 ms.
-7. Still owed, after an install (his go-ahead first): CPU in a light and a dark menu bar, one copy running, charts
-   kept, and a look at the new needle on the real menu bar.
+7. After the install (done 2026-12-18 UTC, see "The install of 1.4" below): one copy running, charts kept, CPU in
+   a dark menu bar 0.57% of one core. Still owed: the same CPU check in a light menu bar (his appearance was Dark
+   and is not mine to switch) and his look at the new needle on the real menu bar.
 
 **Left for Vinnie to decide** (not done)
 - Menu bar colors per appearance: amber is weak on a light menu bar (1.95:1) and red on a dark one (2.9:1).
@@ -104,16 +107,44 @@ bar (CPU, GPU, RAM), a drop-down with six small charts and "Memory by app", and 
 the data the Swift side sends the pages; CLAUDE.md holds the lessons learned; docs/HISTORY.md is the dated log of
 every change before today.
 
-## Where things stand (main, version 1.3)
-- Repo: PRIVATE github.com/vinnieg73/vitals, branches `main` (1.3) and `fable-revamp` (1.4, see above), pushed. Tags `v1.0` (3b3e107), `v1.1` (eae5163),
-  `v1.2` (b8028e6) and `v1.3` (48caca8).
+## Where things stand (main, version 1.4)
+- Repo: PRIVATE github.com/vinnieg73/vitals. `main` is 1.4; the branch `fable-revamp` (8957125) is fully merged
+  into it and kept. Tags `v1.0` (3b3e107), `v1.1` (eae5163), `v1.2` (b8028e6), `v1.3` (48caca8) and `v1.4`
+  (74169cb, the merge commit). All pushed.
+- Version 1.4 (build 104) is the revamp: every commit of `fable-revamp`, the last being 8957125 "1.4: Mac build
+  results, shorter dial needle, redrawn menu bar pictures", merged with a merge commit (74169cb).
+- Installed: /Applications/Vitals.app, version 1.4, build 104, built from the commit tagged `v1.4`. Opens at login
+  by itself.
+- Checks on the tree that was merged (2026-12-18, Mac): clean build 0 warnings, `--selftest` 226 pass,
+  `node scripts/test-pages.js` 154 pass, `node scripts/test-help.js` 80 pass.
+
+## The install of 1.4 (2026-12-18 UTC, 22:00 on 2026-12-17 in New York)
+- `scripts/build.sh --install` from `main` at 74169cb ended with "Installed to /Applications/Vitals.app (one copy
+  running)" on the first try. One Vitals process, from /Applications (pid 51208 at the time); its Info.plist says
+  1.4 and 104, and its program file is the same, byte for byte, as the cache build's.
+- CPU of the installed copy, dark menu bar, only the menu bar showing as far as a hidden check can tell
+  (`top -l 14 -s 5`, started 11 s after launch): 0.2 to 1.0% of one core per 5 s sample, and 0.38 s of CPU time in
+  67 s, which is 0.57% of one core. A second minute two minutes later: 0.35 s in 61 s, 0.57% again (load average
+  2.7). 21 to 22 MB. No redraw loop. (1.3 measured 0.6 to 0.9% the same way.) **Not measured:
+  a light menu bar.** His appearance was Dark with no automatic switch; the redraw loop of 2026-10-19 only showed
+  on the real menu bar, so this is worth one look when he is next in Light.
+- Charts kept: ~/Library/Application Support/Vitals/history.json was version 1 with 720 rows before (127,821
+  bytes, newest minute 02:55 UTC) and after (127,869 bytes, newest minute 02:59 UTC); the old rows carried over
+  (715 of the 716 that overlap are identical; the one that differs is the minute that was still filling). The 1.3
+  copy saved it as it quit (21:59:47 local).
+- 1.4 writes it: its first 5-minute save came at 22:04:49 local, 5 min 2 s after it started. Still version 1, 720
+  rows, newest minute 03:04 UTC, no empty minute across the install, 710 of the 711 overlapping old rows identical.
+- `/Applications/Vitals.app/Contents/MacOS/Vitals --dump` works beside the running copy (exit 0, a full snapshot,
+  the running copy kept its pid). The snapshot has no version field, so "it is 1.4" rests on the Info.plist and the
+  matching program file, not on the dump.
+- The older tags are lightweight (plain) tags, so `v1.4` is one too.
+
+## Version 1.3 (2026-12-15, what main was before the revamp)
 - Version 1.3 (build 103) is two commits, so the second can be reverted on its own: c0b9441 "Version 1.3: the
   drop-down's rows follow the dials" (Vinnie's request) and 48caca8 "Version 1.3, window: chart rows in the
   drop-down's order" (the project assistant's call, which he let ship). Everything Vinnie has asked for is in.
   Nothing is half done.
-- Installed: /Applications/Vitals.app, version 1.3, build 103, built from the commit tagged `v1.3`. Opens at login
-  by itself.
-- Checks on this tree (2026-12-15, cache build, version 1.3): clean build 0 warnings, `--selftest` 180 pass, page
+- Checks on that tree (2026-12-15, cache build, version 1.3): clean build 0 warnings, `--selftest` 180 pass, page
   tests 134 pass, window / popover / help / menubar rendered light and dark with no page errors, an unknown option
   (`--scan`) exits 2, `--dump --bench` 38.2 ms CPU per tick (1.91% of one core) on a busy Mac (1,491 processes, two
   builds running; no Swift changed since 1.2, which measured 28.1 ms). (At the v1.2 tag: 180 selftest, 110 page tests.)
@@ -306,6 +337,10 @@ are pixel for pixel where they were.
 Details of each are in the two sections below.
 
 ## Vinnie still owes a look (only he can see these on his real screen)
+000. After 1.4 is installed (it is): the dials on the real menu bar with the shorter needle; Help's sidebar
+   following the page as it scrolls; in the window, the search field's ring, typing anywhere to search, and ⌘⌫ in
+   the search field; About Vitals in the right-click menu. And, when the Mac is next in Light appearance, that
+   Vitals sits under 1% of a core in Activity Monitor with only the menu bar showing.
 00. After 1.3 is installed: the drop-down and the window read CPU, GPU, Memory from the top.
 0. After 1.2 is installed: the drop-down's Memory row with swap at 10 GB or more (clear of the chart), and, the
    next time the disk is under 10% free, the menu bar's drive with "DISK LOW".
@@ -450,7 +485,7 @@ in a 6 minute off-screen soak).
 - Commit, push and install need his own typed words. Update README, this file, DATA.md and Help
   (Resources/help.html) with every change, before the commit. All checks green first.
 - Versions: two numbers, build = major x 100 + minor (1.2 = 102). Bump `Support/Info.plist` for each release and
-  tag it `v1.3`; build.sh refuses a pair that doesn't fit. 1.4 = 104 is the revamp branch; next after it is 1.5 = 105.
+  tag it `v1.3`; build.sh refuses a pair that doesn't fit. 1.4 = 104 is installed and tagged `v1.4`; the next version is 1.5 = 105.
 - The pages find a row by its id ("r-mem", "ch-mem"), never by its place. Keep it that way: a reorder is then an
   edit to the HTML only.
 - A line in the drop-down's right-hand column has 114 px. A new line or number format needs its widest value in
