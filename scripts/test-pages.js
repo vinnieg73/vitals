@@ -814,6 +814,26 @@ function gapSnapshot(base, real, gap) {
       winCode && winCode.full && winCode.seen >= 10 && winCode.half === 0 && winNames["Very Long Ap"].inside && winRtl && winRtl.inside, JSON.stringify(winNames));
     await page.setViewportSize({ width: 1280, height: 880 });
 
+    /* ---------- window: names line up; the controls say what they are ---------- */
+    for (const width of [1100, 1280]) {
+      await page.setViewportSize({ width, height: 880 });
+      await page.goto(url("window.html"));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      await page.click('#pb .chev[data-id="group:safari"]');
+      await page.click('#pb .chev[data-id="group:claude-code"]');
+      const lines = await page.evaluate(() => {
+        const left = (el) => { const r = document.createRange(); r.selectNodeContents(el); return Math.round(r.getBoundingClientRect().left * 10) / 10; };
+        const names = (sel) => Array.from(document.querySelectorAll(sel)).map((t) => left(t));
+        return { head: left(document.querySelector('#ph th[data-k="name"]').firstChild), chart: left(document.querySelector("#ch-cpu .nm b")),
+          top: Array.from(new Set(names("#pb tr[data-id]:not(.kid) .t"))), helpers: Array.from(new Set(names('#pb tr.kid[data-id^="pid:12"] .t, #pb tr.kid[data-id="pid:611"] .t'))),
+          sessions: Array.from(new Set(names("#pb tr.kid .mdot + .t"))) };
+      });
+      check("window " + width + ": process names start on the line of the \"Process\" header and the chart names; a helper's or session's name 18 px in",
+        lines.top.length === 1 && Math.abs(lines.top[0] - lines.head) <= 0.5 && Math.abs(lines.head - lines.chart) <= 0.5 && lines.helpers.length === 1 && lines.sessions.length === 1 &&
+        Math.abs(lines.helpers[0] - lines.top[0] - 18) <= 0.5 && lines.sessions[0] === lines.helpers[0], JSON.stringify(lines));
+    }
+    await page.setViewportSize({ width: 1280, height: 880 });
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));

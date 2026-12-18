@@ -86,7 +86,8 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
 .pt tr.odd td{background:var(--zebra)}
 .pt tbody tr[data-id]:hover td{background:var(--sel)}
 .pt tr.sel td,.pt tr.sel:hover td{background:var(--sel-strong)}
-.pt td:first-child{text-align:left;padding-left:12px}
+/* names start at 28 px, on the line of the header, the chart names and the footer; the triangles sit left of it */
+.pt td:first-child{text-align:left;padding-left:10px}
 .pt td.z{color:var(--ink-4)}
 .pt td.u{color:var(--ink-3)}
 .pt td.s{font-weight:500}
@@ -95,7 +96,8 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
 .pt .nmc .by{overflow:hidden;text-overflow:ellipsis;min-width:3em;flex-shrink:3;color:var(--ink-3);font-size:.92em}
 .pt .chev{width:12px;flex:none;color:var(--ink-3);font-size:9px;cursor:pointer;display:inline-flex;justify-content:center;transition:transform .15s}
 .pt .chev.open{transform:rotate(90deg)}
-.pt tr.kid .nmc{padding-left:20px}
+.pt tr.kid .nmc{padding-left:36px}   /* a helper's name sits 18 px in from its app's (it was 2 px) */
+.pt tr.kid .nmc>.mdot:first-child{margin-left:-13px}   /* a session's dot hangs left, so its name lines up with the others */
 .foot{height:26px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 22px 0 28px;font-size:11px;color:var(--ink-3);border-top:1px solid var(--line)}
 
 /* ---- confirm sheet ---- */
