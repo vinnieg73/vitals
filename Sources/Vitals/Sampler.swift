@@ -47,7 +47,9 @@ final class Sampler: @unchecked Sendable {
     /// A page is showing. Process rows (and battery / fan) are only sampled then; with just the menu bar, only
     /// what the dials and the charts' history need.
     private var wantProcesses = true
-    private var lastProcs: ProcessSampler.Result?
+    /// The process rows as the pages get them, and their totals: made once each time the rows are sampled. With no
+    /// page showing, every tick reuses them as they are instead of building ~1,500 rows again for nobody.
+    private var lastRows: (json: [[String: Any]], totals: [String: Any])?
     private var lastForPage = false   // queue only: the last sample was taken while a page showed (fresh rows)
 
     /// `historyFile`: only the installed menu bar app passes one (`AppDelegate.historyFile`). What it holds is
@@ -105,11 +107,12 @@ final class Sampler: @unchecked Sendable {
     /// sampled, not over the last few ms.
     private func withFreshRows(_ snap: [String: Any]) -> [String: Any] {
         let procs = processes.sample()
-        lastProcs = procs
+        let rows = Self.pageRows(procs)
+        lastRows = rows
         lastForPage = true
         var out = snap
-        out["processes"] = procs.rows.map { $0.json() }
-        out["totals"] = ["processes": procs.processes, "threads": procs.threads]
+        out["processes"] = rows.json
+        out["totals"] = rows.totals
         // The battery and fan too: the snapshot's were read when a page last showed, maybe hours ago.
         out["energy"] = energySection(fresh: true, impact: num(procs.rows.reduce(0) { $0 + ($1.energy ?? 0) }, 1))
         if wantLong { out["long"] = longHist.json() }
@@ -186,13 +189,19 @@ final class Sampler: @unchecked Sendable {
         let memory = memorySection()
         let cpu = cpuSection()
         let gpu = GPU.stats(), gpuPct = gpu.pct
-        let procs: ProcessSampler.Result
-        let freshProcs = wantProcesses || lastProcs == nil
-        lastForPage = wantProcesses
-        if freshProcs { procs = processes.sample(); lastProcs = procs } else { procs = lastProcs! }
+        let rows: (json: [[String: Any]], totals: [String: Any])
         // Energy impact needs the process rows, which are only sampled while a page shows; null otherwise
         // (and on the first sample, which has no rates yet).
-        let impact: Any = freshProcs && dt > 0 ? num(procs.rows.reduce(0) { $0 + ($1.energy ?? 0) }, 1) : NSNull()
+        var impact: Any = NSNull()
+        lastForPage = wantProcesses
+        if wantProcesses || lastRows == nil {
+            let procs = processes.sample()
+            rows = Self.pageRows(procs)
+            lastRows = rows
+            if dt > 0 { impact = num(procs.rows.reduce(0) { $0 + ($1.energy ?? 0) }, 1) }
+        } else {
+            rows = lastRows!
+        }
 
         // Disk
         if Date().timeIntervalSince(volCheckedAt) >= 60 {
@@ -297,11 +306,16 @@ final class Sampler: @unchecked Sendable {
             "network": net,
             "strain": strain,
             "live": liveOut,
-            "totals": ["processes": procs.processes, "threads": procs.threads],
-            "processes": procs.rows.map { $0.json() },
+            "totals": rows.totals,
+            "processes": rows.json,
         ]
         if wantLong { out["long"] = longHist.json() }
         return out
+    }
+
+    /// The rows and their totals as the snapshot carries them.
+    private static func pageRows(_ p: ProcessSampler.Result) -> (json: [[String: Any]], totals: [String: Any]) {
+        (p.rows.map { $0.json() }, ["processes": p.processes, "threads": p.threads])
     }
 
     /// Who Vitals runs as: the only user whose processes the pages offer to quit.
