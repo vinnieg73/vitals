@@ -482,6 +482,7 @@ function gapSnapshot(base, real, gap) {
     // row. Measured on the text itself. A new line or number format needs its widest value added to `fills` below.
     const columnLook = () => page.evaluate(() => {
       const bad = [], lines = {}, r = document.createRange();
+      let spare = Infinity;
       document.querySelectorAll(".pch").forEach((row) => {
         const name = row.querySelector(".lab").textContent, plot = row.querySelector(".plot").getBoundingClientRect();
         const pr = row.querySelector(".pr"), box = row.getBoundingClientRect();
@@ -492,12 +493,13 @@ function gapSnapshot(base, real, gap) {
           const q = r.getBoundingClientRect(), line = el.getBoundingClientRect(), gap = q.left - plot.right, say = name + " '" + el.textContent + "'";
           if (gap < 4) bad.push(say + " starts " + gap.toFixed(1) + " px after its chart (needs 4; the line is " + q.width.toFixed(1) + " px)");
           if (q.right > right + 0.5 || line.top < box.top || line.bottom > box.bottom || el.scrollWidth > el.clientWidth) bad.push(say + " is cut off");
+          spare = Math.min(spare, line.top - box.top - parseFloat(getComputedStyle(row).borderTopWidth), box.bottom - line.bottom);
           return el.textContent;
         });
       });
       // six rows, each with a line or more: a page that drew nothing must not pass
       if (Object.keys(lines).length !== 6 || Object.keys(lines).some((k) => !lines[k].length)) bad.push("expected six rows with lines, found " + JSON.stringify(lines));
-      return { bad, lines, rows: Array.from(document.querySelectorAll(".pch")).map((x) => x.getBoundingClientRect().height),
+      return { bad, lines, spare, rows: Array.from(document.querySelectorAll(".pch")).map((x) => x.getBoundingClientRect().height),
         scope: document.getElementById("pscope").getBoundingClientRect().height, page: document.body.getBoundingClientRect().height };
     });
     const fill = (f) => { const s = JSON.parse(JSON.stringify(base)); f(s); return s; };
@@ -574,6 +576,9 @@ function gapSnapshot(base, real, gap) {
         Object.keys(f.want).forEach((row) => f.want[row].forEach((t) => { if (got.lines[row].indexOf(t) < 0) missing.push(row + " should say '" + t + "', says '" + got.lines[row].join("', '") + "'"); }));
         check(at + "widest values fit: " + f.name, got.bad.length === 0 && missing.length === 0, got.bad.concat(missing).join("; "));
       }
+      // three lines in a 52 px row: none of them touches the divider above or below (fixed line heights, any font)
+      check(at + "every line of a row's column keeps 2 px or more from the row's dividers, whatever the numbers",
+        seen.every((x) => x.spare >= 2), JSON.stringify(seen.map((x) => x.spare)));
       check(at + "every row is still 52 px and the drop-down the same length, whatever the numbers",
         seen.every((x) => x.rows.length === 6 && x.rows.every((h) => h === 52) && x.scope === 6 * 52 && x.page === plain.page) && plain.page > 400,
         JSON.stringify(seen.map((x) => [x.rows.join(","), x.scope, x.page])));
