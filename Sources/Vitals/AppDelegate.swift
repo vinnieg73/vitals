@@ -121,6 +121,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         (status == .notRegistered || status == .notFound) && !turnedOffByUser
     }
 
+    /// `--login-status`: the status as one word, the case's own name.
+    nonisolated static func loginStatusName(_ status: SMAppService.Status) -> String {
+        switch status {
+        case .notRegistered: return "notRegistered"
+        case .enabled: return "enabled"
+        case .requiresApproval: return "requiresApproval"
+        case .notFound: return "notFound"
+        @unknown default: return "unknown (\(status.rawValue))"
+        }
+    }
+
     /// Screens asleep (also the lid shut with the Mac kept awake) or the screen locked: Vitals keeps sampling every
     /// 2 s (Vinnie, 2026-10-31), so the charts have no gap when the lid opens. Only another user's session in front
     /// slows the sampler to once a minute (none of it is his to see).

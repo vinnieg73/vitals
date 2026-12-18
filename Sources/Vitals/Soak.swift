@@ -48,7 +48,7 @@ final class Soak: NSObject, NSApplicationDelegate, PageActions, WKNavigationDele
             } }
         }
         sampler.start()
-        print("soak: \(page) page, \(Int(minutes)) min, memory = phys_footprint (Activity Monitor's Memory column)")
+        print("soak: \(page) page, \(String(format: "%g", minutes)) min, memory = phys_footprint (Activity Monitor's Memory column)")
         tick()
     }
 

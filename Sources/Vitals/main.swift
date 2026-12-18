@@ -7,35 +7,80 @@ import ServiceManagement
 //   Vitals --render <page> <out.png> [light|dark] [--warm <s>]  page off screen to PNG
 //                                                           (page "menubar": every menu bar icon state)
 //                                                           (--warm: sample live for <s> seconds first)
-//   Vitals --login-status                                   print whether Open at Login is on (read only) and exit
+//   Vitals --login-status                                   print the Open at Login status (read only) and exit:
+//                                                           enabled, requiresApproval, notRegistered or notFound
 //   Vitals --selftest                                       check the baseline, busy-clock and sampler rules, exit 1 on a failure
-//   Vitals --soak <minutes> [page]                          live page off screen; prints memory every 30 s
+//   Vitals --soak [<minutes> [page]]                        live page off screen; prints memory every 30 s (6 min, window)
 //   Vitals --status-log [--status-test]                     the menu bar app, printing the icon's width on every change
 //                                                           (--status-test: cycle through every icon state)
+// A wrong or missing argument prints what's wrong and exits 2 (`Flags.problem`); it never starts the menu bar app.
 
 /// The options Vitals knows. Anything else starting with "--" is refused: before 2026-11-10 an option the build
 /// didn't know fell through and started a second menu bar copy (two icons, 2026-11-05).
 enum Flags {
     static let known: Set<String> = ["--dump", "--bench", "--render", "--warm", "--login-status", "--selftest", "--soak",
                                      "--status-log", "--status-test"]
+    /// The options that pick what Vitals does, one at a time. With none, it's the menu bar app.
+    static let modes = ["--dump", "--render", "--login-status", "--selftest", "--soak", "--status-log"]
+    /// Options that only mean something beside their mode.
+    static let companions: [(option: String, mode: String)] = [("--bench", "--dump"), ("--warm", "--render"), ("--status-test", "--status-log")]
+    static let renderPages: Set<String> = ["window", "popover", "help", "menubar"]
+    static let soakPages: Set<String> = ["window", "popover", "help"]
+    static let renderUsage = "usage: Vitals --render <window|popover|help|menubar> <out.png> [light|dark] [--warm <seconds>]"
+    static let soakUsage = "usage: Vitals --soak [<minutes> [window|popover|help]]"
 
     /// The first option in `args` (after the program's own path) that Vitals doesn't know, if any. What macOS
     /// itself may pass starts with one dash and is let through.
     static func unknown(in args: [String]) -> String? {
         args.dropFirst().first { $0.hasPrefix("--") && !known.contains($0) }
     }
+
+    /// The plain words that follow `option` in `args`, up to the next option ("--render window out.png dark" gives
+    /// window, out.png, dark).
+    static func values(after option: String, in args: [String]) -> [String] {
+        guard let i = args.firstIndex(of: option) else { return [] }
+        return Array(args[(i + 1)...].prefix { !$0.hasPrefix("--") })
+    }
+
+    /// A page name as typed ("window" or "window.html").
+    static func page(_ name: String) -> String { name.hasSuffix(".html") ? String(name.dropLast(5)) : name }
+
+    /// What's wrong with `args`, as one line for the terminal, or nil when they're fine. Checked before anything
+    /// starts, so a mistake exits 2 with a message: it never starts the menu bar app, or a render that can't work.
+    static func problem(in args: [String]) -> String? {
+        if let bad = unknown(in: args) { return "unknown option \(bad). Known: \(known.sorted().joined(separator: " "))" }
+        let given = modes.filter { args.contains($0) }
+        if given.count > 1 { return "\(given.joined(separator: " and ")) can't be used together" }
+        for c in companions where args.contains(c.option) && !args.contains(c.mode) { return "\(c.option) only goes with \(c.mode)" }
+        if args.contains("--render") {
+            let v = values(after: "--render", in: args)
+            guard v.count >= 2, renderPages.contains(page(v[0])) else { return renderUsage }
+            if v.count >= 3, v[2] != "light", v[2] != "dark" { return "\(v[2]) is not light or dark. \(renderUsage)" }
+            if v.count > 3 { return "\(v[3]) is one argument too many. \(renderUsage)" }
+        }
+        if let i = args.firstIndex(of: "--warm") {
+            guard args.count > i + 1, let s = Double(args[i + 1]), s.isFinite, s >= 0 else { return "--warm needs a number of seconds. \(renderUsage)" }
+        }
+        if args.contains("--soak") {
+            let v = values(after: "--soak", in: args)
+            if let m = v.first, !(Double(m).map({ $0.isFinite && $0 > 0 }) ?? false) { return "\(m) is not a number of minutes. \(soakUsage)" }
+            if v.count >= 2, !soakPages.contains(page(v[1])) { return "\(v[1]) is not a page. \(soakUsage)" }
+            if v.count > 2 { return "\(v[2]) is one argument too many. \(soakUsage)" }
+        }
+        return nil
+    }
 }
 
 let args = CommandLine.arguments
-if let bad = Flags.unknown(in: args) {
-    FileHandle.standardError.write(Data("Vitals: unknown option \(bad). Known: \(Flags.known.sorted().joined(separator: " "))\n".utf8))
+if let problem = Flags.problem(in: args) {
+    FileHandle.standardError.write(Data("Vitals: \(problem)\n".utf8))
     exit(2)
 }
 if args.contains("--dump") {
     Dump.run()
 }
 if args.contains("--login-status") {
-    print(String(describing: SMAppService.mainApp.status))
+    print(AppDelegate.loginStatusName(SMAppService.mainApp.status))
     exit(0)
 }
 if args.contains("--selftest") {
@@ -44,21 +89,18 @@ if args.contains("--selftest") {
 
 MainActor.assumeIsolated {
     let app = NSApplication.shared
-    if let i = args.firstIndex(of: "--soak") {
-        let minutes = args.count > i + 1 ? Double(args[i + 1]) ?? 6 : 6
-        let page = args.count > i + 2 ? args[i + 2] : "window"
-        let s = Soak(minutes: minutes, page: page)
+    if args.contains("--soak") {
+        let v = Flags.values(after: "--soak", in: args)
+        let minutes = v.first.flatMap { Double($0) } ?? 6
+        let s = Soak(minutes: minutes, page: v.count > 1 ? Flags.page(v[1]) : "window")
         app.delegate = s
         withExtendedLifetime(s) { app.run() }
-    } else if let i = args.firstIndex(of: "--render") {
-        guard args.count > i + 2 else {
-            FileHandle.standardError.write(Data("usage: Vitals --render <window|popover|help|menubar> <out.png> [light|dark] [--warm <s>]\n".utf8))
-            exit(2)
-        }
-        let theme = args.count > i + 3 ? args[i + 3] : "light"
-        if args[i + 1] == "menubar" { exit(MenuBarPreview.render(to: args[i + 2], dark: theme == "dark") ? 0 : 1) }
+    } else if args.contains("--render") {
+        let v = Flags.values(after: "--render", in: args)   // page, out.png, light|dark (checked by Flags.problem)
+        let dark = v.count > 2 && v[2] == "dark"
+        if Flags.page(v[0]) == "menubar" { exit(MenuBarPreview.render(to: v[1], dark: dark) ? 0 : 1) }
         let warm = args.firstIndex(of: "--warm").flatMap { args.count > $0 + 1 ? Double(args[$0 + 1]) : nil } ?? 0
-        let r = Renderer(page: args[i + 1], out: args[i + 2], dark: theme == "dark", warm: warm)
+        let r = Renderer(page: Flags.page(v[0]), out: v[1], dark: dark, warm: warm)
         app.delegate = r
         withExtendedLifetime(r) { app.run() }
     } else {
