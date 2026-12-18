@@ -397,13 +397,13 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
     { k: "netInBps", t: "Net in" }, { k: "netOutBps", t: "Net out" }, { k: "user", t: "User" }
   ];
   var sortK = "memBytes", sortDir = -1, query = "", open = {}, selected = null, visible = [];
+  // A missing value (no user; the memory and CPU macOS keeps to itself for root's and other users' processes) sorts
+  // last both ways: sorted small to large, a column of "–" rows must not come first.
   function cmp(a, b) {
-    var x = a[sortK], y = b[sortK];
-    if (sortK === "name" || sortK === "user") {
-      if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;   // no user: always last
-      return String(x).localeCompare(String(y)) * sortDir;
-    }
-    return ((x || 0) - (y || 0)) * sortDir;
+    var x = a[sortK], y = b[sortK], words = sortK === "name" || sortK === "user";
+    var nx = words ? x == null : !isNum(x), ny = words ? y == null : !isNum(y);
+    if (nx || ny) return nx && ny ? 0 : nx ? 1 : -1;
+    return (words ? String(x).localeCompare(String(y)) : x - y) * sortDir;
   }
   function match(p) {
     if (!query) return true;

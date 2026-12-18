@@ -752,6 +752,22 @@ function gapSnapshot(base, real, gap) {
     const byName = await page.evaluate(() => Array.from(document.querySelectorAll("#pb tr[data-id] td:first-child .t")).slice(0, 3).map((t) => t.textContent));
     check("window: sorting rebuilds the rows in the new order", byName.join(",") === "bluetoothd,Claude,Claude Code", byName.join(","));
 
+    /* ---------- window: a value macOS won't give ("–") sorts last, whichever way the column is sorted ---------- */
+    await page.goto(url("window.html"));
+    await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+    const hidden = JSON.parse(JSON.stringify(base));
+    hidden.processes = [rowOf("pid:9001", 9001, "big", "vinnie", 5e9), Object.assign(rowOf("pid:9002", 9002, "rootA", "root", null), { cpuPct: null }),
+      rowOf("pid:9003", 9003, "small", "vinnie", 1e9), Object.assign(rowOf("pid:9004", 9004, "rootB", "root", null), { cpuPct: null })];
+    hidden.processes[0].cpuPct = 0.5; hidden.processes[2].cpuPct = 9;
+    await page.evaluate((s) => window.Vitals.update(s), hidden);
+    const order = () => page.evaluate(() => Array.from(document.querySelectorAll("#pb tr[data-id] .t")).map((t) => t.textContent).join(","));
+    const sorted = { memDown: await order() };
+    await page.click('#ph th[data-k="memBytes"]'); sorted.memUp = await order();
+    await page.click('#ph th[data-k="cpuPct"]'); sorted.cpuDown = await order();
+    await page.click('#ph th[data-k="cpuPct"]'); sorted.cpuUp = await order();
+    check("window: rows with no number sort last, small to large and large to small",
+      sorted.memDown === "big,small,rootA,rootB" && sorted.memUp === "small,big,rootA,rootB" && sorted.cpuDown === "small,big,rootA,rootB" && sorted.cpuUp === "big,small,rootA,rootB", JSON.stringify(sorted));
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));
