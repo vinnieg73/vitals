@@ -288,13 +288,13 @@ each was true. For how things are now, read HANDOFF.md and README.md.
 
 ## Per-part menu bar icon mockups (2026-10-19)
 - Vinnie liked #20 "Three lines with numbers" and #23 "Three dials" from the cloud's "Vitals Menu Bar" artifact.
-  `docs/mockups/menubar-20-23.png` draws them plus two variants each on real status bar buttons off screen, light and
+  `docs/mockups/menubar-20-23.png` (removed 2026-11-10; in git history up to bca07f7) draws them plus two variants each on real status bar buttons off screen, light and
   dark, calm / memory tight / CPU busy. Measured widths: 20 = 122 pt, 20b filled + letters = 104, 20c lines + one
   number = 74, 23 = 58, 23b numbers under dials = 58, 23c numbers beside = 96 (today's icon 34). Throwaway Swift tool,
   deleted after. Vinnie picked **23, three dials** (below).
 
 ## Three-dial menu bar icon (2026-10-19)
-- Built to the coordinator's brief (dl-1 in `docs/mockups/menubar-dials.js`). `StatusIcon.dials`: 58×22 pt image, dials
+- Built to the coordinator's brief (dl-1 in `docs/mockups/menubar-dials.js`, removed 2026-11-10; in git history up to bca07f7). `StatusIcon.dials`: 58×22 pt image, dials
   at x 9 / 29 / 49, y 10.9 from the top, r 6.9, arc 190° → −10°, stroke 1.7, needle to r − 2.1, hub 1.6; 7 pt
   semibold CPU / GPU / RAM at baseline 19.6. Needles: `cpu.totalPct`, `gpu.pct`, memory used % (null → 0).
 - `State` is now the three needles (whole %, so under 1% of movement doesn't redraw) + the levels of every strained
