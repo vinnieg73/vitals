@@ -864,6 +864,47 @@ function gapSnapshot(base, real, gap) {
       typed.q === "safar" && typed.focus === "q" && typed.rows.join() === "Safari" && down.focus !== "q" && down.sel && down.sel.id === "group:safari" &&
       cleared.q === "" && cleared.n > 10 && cleared.focus !== "q" && shortcut === "", JSON.stringify([typed, down, cleared, shortcut]));
 
+    /* ---------- any field may be null (DATA.md): no page throws, whatever is missing ---------- */
+    // Each block missing, each field of each block null, every chart series empty (the first sample after launch),
+    // no processes, and a process row with nothing but its id. Vitals.update catches a page's error and logs it,
+    // so the console is what is read here.
+    const holes = [];
+    const blank = (f) => { const s = JSON.parse(JSON.stringify(base)); f(s); return s; };
+    ["host", "memory", "strain", "cpu", "gpu", "energy", "disk", "network", "live", "long", "totals", "processes"].forEach((k) => {
+      holes.push(["no " + k, blank((s) => { s[k] = null; })]);
+      if (base[k] && typeof base[k] === "object" && !Array.isArray(base[k])) holes.push(["every " + k + " field null", blank((s) => { Object.keys(s[k]).forEach((f) => { s[k][f] = null; }); })]);
+    });
+    holes.push(["every chart series empty", blank((s) => { Object.keys(s.live).forEach((k) => { if (k !== "stepSec") s.live[k] = []; }); Object.keys(s.long).forEach((k) => { if (k !== "stepSec") s.long[k] = []; }); })]);
+    holes.push(["no processes", blank((s) => { s.processes = []; s.totals = { processes: 0, threads: 0 }; })]);
+    holes.push(["a process and a session with only an id, null loads", blank((s) => { s.processes.push({ id: "pid:1234" }); s.processes[1].children.push({ id: "pid:1235", kind: "session" }); s.cpu.load = [null, null, null]; })]);
+    const logged = [];
+    page.on("console", (m) => { if (m.type() === "error") logged.push(m.text()); });
+    const broke = [];
+    for (const p of ["window.html", "popover.html", "help.html"]) {
+      await page.goto(url(p));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      for (const [name, s] of holes) {
+        logged.length = 0; const errs = errors.length;
+        for (const rg of p === "window.html" ? ["5m", "12h"] : ["5m"]) {
+          await page.evaluate(([s, rg]) => { if (window.Vitals.setRange) window.Vitals.setRange(rg); window.Vitals.update(s); }, [s, rg]);
+          if (p === "window.html") {   // hover, select and search with it too
+            await page.evaluate(() => {
+              const plot = document.querySelector("#ch-cpu .plot"), r = plot.getBoundingClientRect();
+              document.getElementById("scope").dispatchEvent(new MouseEvent("mousemove", { clientX: r.left + plot.clientWidth / 2, clientY: r.top + 5, bubbles: true }));
+              const tr = document.querySelector("#pb tr[data-id]"); if (tr) tr.click();
+              const q = document.getElementById("q"); q.value = "a"; q.dispatchEvent(new Event("input")); q.value = ""; q.dispatchEvent(new Event("input"));
+              document.getElementById("scope").dispatchEvent(new MouseEvent("mouseleave"));
+              window.Vitals.setRange("5m");
+            });
+          }
+        }
+        await page.waitForTimeout(30);   // console messages arrive a moment after the call that logged them
+        if (logged.length || errors.length > errs) broke.push(p + " / " + name + ": " + logged.concat(errors.slice(errs)).join(" | "));
+        errors.length = errs;
+      }
+    }
+    check("pages: no page throws when a block, a field or a chart series is missing, or there are no processes", broke.length === 0, broke.join("; "));
+
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {
       await page.goto(url(p));
