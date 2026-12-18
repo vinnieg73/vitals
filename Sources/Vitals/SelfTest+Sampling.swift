@@ -8,6 +8,7 @@ extension SelfTest {
         reusedRows()
         counterRates()
         samplerClock()
+        newerHistory()
     }
 
     /// With no page showing, a tick carries the rows from the last time they were read, as they were (they're not
@@ -54,5 +55,36 @@ extension SelfTest {
         } else {
             check("clock: the sampler's clock counts time asleep (it keeps up with the time since boot)", false, "no kern.boottime")
         }
+    }
+
+    /// A history file written by a newer Vitals is never written over (going back a version and forward again keeps
+    /// the charts). On made-up files in a temporary folder.
+    private static func newerHistory() {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("vitals-selftest-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("history.json")
+        let newer = Data("{\"version\":2,\"series\":{\"cpu\":[1,2,3]}}".utf8)
+        try? newer.write(to: file)
+        check("history: a newer Vitals's file is recognized", LongHistory.isNewerFormat(at: file))
+        let s = Sampler(historyFile: file)
+        s.setWantProcesses(false)
+        _ = s.sampleNow()
+        s.saveState()
+        check("history: a file from a newer version is never written over", (try? Data(contentsOf: file)) == newer && s.historyFile == nil)
+
+        var h = LongHistory()
+        h.add(["cpu": 1], at: Date())
+        _ = h.save(to: file)
+        let own = LongHistory.isNewerFormat(at: file)
+        try? Data("{\"version\":2,".utf8).write(to: file)
+        let cut = LongHistory.isNewerFormat(at: file)
+        try? Data("{\"version\":0}".utf8).write(to: file)
+        let older = LongHistory.isNewerFormat(at: file)
+        try? fm.removeItem(at: file)
+        let none = LongHistory.isNewerFormat(at: file)
+        check("history: this version's file, a damaged one, an older one or none is not newer", !own && !cut && !older && !none,
+              "own \(own), damaged \(cut), older \(older), none \(none)")
     }
 }

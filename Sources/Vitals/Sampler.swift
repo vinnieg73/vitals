@@ -55,9 +55,12 @@ final class Sampler: @unchecked Sendable {
 
     /// `historyFile`: only the installed menu bar app passes one (`AppDelegate.historyFile`). What it holds is
     /// loaded now; it's written back at most every 5 minutes and by `saveState()` (quit, before sleep).
+    /// A file a newer Vitals wrote (a later format) is left as it is: this copy keeps its charts in memory only,
+    /// so going back a version and forward again loses nothing.
     init(historyFile: URL? = nil) {
-        self.historyFile = historyFile
-        if let historyFile, let kept = LongHistory.load(from: historyFile) { longHist = kept }
+        let file = historyFile.flatMap { LongHistory.isNewerFormat(at: $0) ? nil : $0 }
+        self.historyFile = file
+        if let file, let kept = LongHistory.load(from: file) { longHist = kept }
     }
 
     func start() {
