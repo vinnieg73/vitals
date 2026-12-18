@@ -22,6 +22,10 @@ so the design can be checked without the app.
 
 All bytes are raw byte counts (numbers). Memory is shown binary (GiB, labelled "GB", like Activity Monitor);
 disk and network decimal (like Finder). Rates are per second. Chart arrays (`live`, `long`) are oldest first.
+A rate is null on the first sample (nothing to compare with), across a gap (over 10 s since the last sample), and
+when its counter went down (a network interface or a drive that went away and came back starts counting over),
+never a wrapped-round absurd number. Time between samples is measured on a clock that counts time asleep and
+ignores changes to the date or time, so setting the clock by hand makes no gap and no odd rate.
 
 The feed never rounds for display; the pages do. The window shortens a number that would not fit its cell instead
 of cutting it off: sizes read in TB from 1,000 GB; the four totals for today drop the decimal from 100 GB; swap has
@@ -45,7 +49,8 @@ Energy (the menu bar dials' order, then the rest), each row found by its name. T
 
   memory: {
     totalBytes, usedBytes,              // used = app + wired + compressed (Activity Monitor "Memory Used")
-    appBytes, wiredBytes, compressedBytes, cachedBytes, freeBytes,
+    appBytes, wiredBytes, compressedBytes, cachedBytes,   // cached = file-backed + purgeable
+    freeBytes,                          // total - used - cached, never below 0
     pressurePct,                        // 100 - kern.memorystatus_level (same as `memory_pressure` "free percentage")
     level: "normal" | "warn" | "critical",   // kern.memorystatus_vm_pressure_level 1/2/4
     swapUsedBytes, swapTotalBytes,      // sysctl vm.swapusage
@@ -66,7 +71,7 @@ Energy (the menu bar dials' order, then the rest), each row found by its name. T
                                         // 10% free (out at 12%) / under 3% (out at 4%).
 
   cpu: {
-    totalPct, userPct, systemPct, idlePct,
+    totalPct, userPct, systemPct, idlePct,   // of all cores together; userPct counts nice (low-priority) time too
     cores: [ { kind: "P" | "E", pct } ],     // performance cores first
     load: [1min, 5min, 15min]
   },
@@ -77,11 +82,15 @@ Energy (the menu bar dials' order, then the rest), each row found by its name. T
 
   energy: {
     batteryPct, pluggedIn, charging, fullyCharged, adapterWatts,
-    cycles, healthPct,                       // MaxCapacity / DesignCapacity
+    cycles, healthPct,                       // AppleRawMaxCapacity (mAh) / DesignCapacity, at most 100: System
+                                             // Settings' "Maximum Capacity" (MaxCapacity is already a % on Apple chips)
+                                             // The battery's details and the fan are read while a page shows (and
+                                             // at the first sample); with no page the last reading stands.
     minutesLeft,                             // on battery: IOPS time to empty; null while plugged in (the pages show batteryW then)
     thermal: "nominal" | "fair" | "serious" | "critical",   // ProcessInfo.thermalState
     fanRPM,                                  // null if unreadable (page then just omits the fan)
-    impact,                                  // sum of the top-level processes' energy right now (unitless score; 100 ≈ one core busy)
+    impact,                                  // sum of the top-level processes' energy right now (unitless score; 100 ≈ one core busy).
+                                             // Null while no page shows (process rows are only read then) and on the first sample
     watts,                                   // the whole Mac's draw in W, one decimal: AppleSmartBattery PowerTelemetryData
                                              // SystemLoad (mW), read every tick (one property). Null with no battery
     batteryW                                 // plugged in: what goes into the battery in W (PowerTelemetryData BatteryPower), 0
@@ -90,14 +99,16 @@ Energy (the menu bar dials' order, then the rest), each row found by its name. T
   },
 
   disk: {
-    volume: "Macintosh HD", totalBytes, usedBytes, freeBytes,
-    readBps, writeBps,                       // IOBlockStorageDriver Statistics deltas
+    volume: "Macintosh HD", totalBytes, usedBytes, freeBytes,   // the startup volume, read once a minute. free = available
+                                             // for important use, purgeable space included (as Finder counts it); used = total - free
+    readBps, writeBps,                       // IOBlockStorageDriver Statistics deltas, internal drives only (disk images skipped)
     readTodayBytes, writtenTodayBytes        // since local midnight (persist the midnight baseline; since boot if unknown)
   },
 
   network: {
-    iface: "Wi-Fi", inBps, outBps, packetsInPs, packetsOutPs,
-    inTodayBytes, outTodayBytes              // since local midnight, same baseline idea
+    iface: "Wi-Fi", inBps, outBps, packetsInPs, packetsOutPs,   // the interface with the default route (checked every 10 s);
+                                             // null when there's none. Rates are null on the tick the interface changes
+    inTodayBytes, outTodayBytes              // since local midnight, same baseline idea, for the interface in use now
   },
 
   live: {                                    // the strip charts: last 5 minutes, one point every 2 s
@@ -119,14 +130,21 @@ Energy (the menu bar dials' order, then the rest), each row found by its name. T
                                              // each point = the average of that minute's non-null samples of that series;
                                              // null = no sample that minute (the Mac asleep). Same keys as live.
                                              // memStrain is the minute's worst level, not an average.
+                                             // Sent with one decimal, whole numbers from 100. Minutes are UTC minutes
+                                             // since 1970, so time zone and daylight-saving changes don't move them.
                                              // Filled every tick, window or not. The installed app keeps it across
                                              // restarts (LongHistory: ~/Library/Application Support/Vitals/history.json,
-                                             // {version: 1, lastMinute, keys, rows}); the time it wasn't running is nulls.
+                                             // {version: 1, lastMinute, keys, rows}, written whole to a temporary file
+                                             // and renamed); the time it wasn't running is nulls. A damaged or
+                                             // too-old file is ignored and written over; one with a newer version is
+                                             // never written over (that copy keeps its charts in memory only).
     pressurePct: [..], memUsedPct: [..], memStrain: [..], swapUsedBytes: [..], cpuUserPct: [..], cpuSystemPct: [..], gpuPct: [..],
     diskReadBps: [..], diskWriteBps: [..], netInBps: [..], netOutBps: [..], energyImpact: [..], powerW: [..]
   },
 
-  totals: { processes, threads },
+  totals: { processes, threads },            // processes: every pid, root's included; threads: of the processes Vitals can read.
+                                             // totals and processes are read while a page shows; with no page, each
+                                             // snapshot carries the last ones read, unchanged
 
   processes: [ Proc ]   // top level rows; Swift does the grouping
 }
@@ -136,13 +154,18 @@ Proc = {
                        // "group:safari"; a second copy gets "-2"), or "group:claude-code"
   pid,                 // null for a synthetic group
   name,
-  kind: "app" | "process" | "group" | "session",
+  kind: "app" | "process" | "group" | "session",   // an app with helpers stays "app" (its id is "group:…");
+                                                   // "group" is only the synthetic Claude Code row
   user,                // "vinnie", "root", "_windowserver": the effective user, for every process (root's and other
                        // users' come from sysctl kern.proc.all, which needs no rights; their numbers below stay null)
   memBytes,            // phys_footprint (what Activity Monitor's Memory column shows); groups = sum
   cpuPct, cpuTimeSec, threads,
   energy,              // Activity Monitor-style energy impact: cpuPct + 0.02 × wakeups per second (groups = sum)
   diskReadBps, diskWriteBps, netInBps, netOutBps,
+                       // cpuPct, energy and the disk rates run from the last time rows were read: null the first time
+                       // (and for root's / other users' processes), 0 for a process that started since. netInBps /
+                       // netOutBps come from `nettop` every 10 s while the window shows: null otherwise, 0 for a
+                       // process nettop didn't list
   model,               // sessions only: "Opus" | "Sonnet" | "Haiku" | "Fable" | null (not known: the pages draw a gray dot)
   note,                // optional short gray words from Swift (e.g. "virtual machine", "runs on node"); the page also has its own table
   started,             // when the process started (mach ticks, as a string so the page hands it back exactly with
