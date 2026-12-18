@@ -124,7 +124,14 @@ enum StatusIcon {
 
         func state(from snap: [String: Any], now: Date = Date()) -> State {
             // After a sleep or a resting stretch the "busy for 30 s" clocks start over: time asleep isn't busy time.
-            if let lastAt, now.timeIntervalSince(lastAt) > 10 { busySince = [:] }
+            // A CPU or GPU dial that was amber before starts calm too, so amber always means 30 s busy since the
+            // gap (held, it would stay amber at 75% on waking without having earned it). A clock set back counts
+            // as a gap, or a busy clock started "in the future" would hold amber off until the clock caught up.
+            if let lastAt, now.timeIntervalSince(lastAt) > 10 || now < lastAt {
+                busySince = [:]
+                last[.cpu] = nil
+                last[.gpu] = nil
+            }
             lastAt = now
             var current: [Area: Severity] = [:]
             for area in Area.allCases { current[area] = judge(area, snap, was: last[area] ?? .ok, now: now) }
@@ -176,7 +183,9 @@ enum StatusIcon {
                 }
             case .disk:
                 let d = snap["disk"] as? [String: Any] ?? [:]
-                guard let total = num(d["totalBytes"]), total > 0, let free = num(d["freeBytes"]) else { return .ok }
+                // Free space not known this minute (the volume didn't answer): keep the last verdict, so a showing
+                // "DISK LOW" doesn't give way to the dials for a minute and come back.
+                guard let total = num(d["totalBytes"]), total > 0, let free = num(d["freeBytes"]), free.isFinite else { return was }
                 let frac = free / total
                 if frac < (was == .critical ? 0.04 : 0.03) { return .critical }
                 if frac < (was >= .warn ? 0.12 : 0.10) { return .warn }

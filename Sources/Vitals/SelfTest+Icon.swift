@@ -5,5 +5,73 @@ import Foundation
 /// Called from `SelfTest.run()`; use `check(name, ok, detail)` like the checks in SelfTest.swift.
 extension SelfTest {
     static func iconChecks() {
+        judgeEdges()
+    }
+
+    /// The judge's verdicts at the edges: across a sleep, with the clock set back, with numbers missing or not
+    /// numbers at all, and which takeover wins.
+    private static func judgeEdges() {
+        typealias Area = StatusIcon.Area
+        typealias Severity = StatusIcon.Severity
+        let gib = 1_073_741_824.0
+        let t0 = Date(timeIntervalSince1970: 2_000_000)
+        func busy(_ pct: Double) -> [String: Any] { ["cpu": ["totalPct": pct], "gpu": ["pct": pct]] }
+
+        // Amber before a sleep is not carried over it: amber means 30 s busy since the gap.
+        let j = StatusIcon.Judge()
+        var s = StatusIcon.State(cpu: 0, gpu: 0, ram: 0)
+        for t in stride(from: 0.0, through: 32, by: 2) { s = j.state(from: busy(90), now: t0 + t) }
+        let amberBefore = s.level(.cpu) == .warn && s.level(.gpu) == .warn
+        s = j.state(from: busy(80), now: t0 + 92)   // 60 s asleep, then 80%: under the line amber comes on at
+        check("judge: a CPU or GPU dial amber before a sleep starts calm after it, even at 80%",
+              amberBefore && s.level(.cpu) == .ok && s.level(.gpu) == .ok && j.block["cpu"] as? String == "ok", "before \(amberBefore), after \(s)")
+        for t in stride(from: 94.0, through: 124, by: 2) { s = j.state(from: busy(90), now: t0 + t) }
+        check("judge: ...and turns amber again after 30 s busy", s.level(.cpu) == .warn && s.level(.gpu) == .warn, "\(s)")
+        s = j.state(from: busy(80), now: t0 + 126)
+        check("judge: with no gap, amber holds at 80% (it lets go under 75%)", s.level(.cpu) == .warn && s.level(.gpu) == .warn, "\(s)")
+
+        // The clock set back an hour: the busy clock must not be left an hour in the future.
+        let k = StatusIcon.Judge()
+        _ = k.state(from: busy(90), now: t0 + 3600)
+        for t in stride(from: 0.0, through: 32, by: 2) { s = k.state(from: busy(90), now: t0 + t) }
+        check("judge: a clock set back doesn't hold amber off", s.level(.cpu) == .warn, "\(s)")
+
+        // Free space not known for a moment: the disk's verdict holds, calm or not.
+        let d = StatusIcon.Judge()
+        var t = 0.0
+        func disk(_ freePct: Double?) -> Severity {
+            t += 2
+            var block: [String: Any] = ["totalBytes": 100 * gib, "freeBytes": NSNull()]
+            if let freePct { block["freeBytes"] = freePct * gib }
+            return d.state(from: ["disk": block], now: t0 + t).level(.disk)
+        }
+        let walk: [(Double?, Severity)] = [(50, .ok), (nil, .ok), (9, .warn), (nil, .warn), (.nan, .warn), (11, .warn), (13, .ok),
+                                           (2, .critical), (nil, .critical), (3.5, .critical), (4.5, .warn), (12.5, .ok)]
+        let got = walk.map { disk($0.0) }
+        check("judge: disk space not known keeps the last verdict; in under 10% / 3% free, out at 12% / 4%",
+              got == walk.map { $0.1 }, "\(got)")
+
+        // Nothing, or numbers that aren't numbers: no crash, nothing colored, needles on the dial.
+        let e = StatusIcon.Judge()
+        let empty = e.state(from: [:], now: t0)
+        check("judge: an empty snapshot colors nothing and puts every needle at 0",
+              empty == StatusIcon.State(cpu: 0, gpu: 0, ram: 0) && Set(e.block.values.compactMap { $0 as? String }) == ["ok"], "\(empty) \(e.block)")
+        let odd = e.state(from: ["cpu": ["totalPct": Double.nan], "gpu": ["pct": Double.infinity],
+                                 "memory": ["totalBytes": 16 * gib, "usedBytes": Double.nan, "pressurePct": Double.nan, "swapUsedBytes": Double.nan],
+                                 "energy": ["thermal": NSNull()]], now: t0 + 2)
+        check("judge: NaN or infinite numbers color nothing and keep the needles on the dial",
+              odd.levels.isEmpty && [odd.cpu, odd.gpu, odd.ram].allSatisfy { (0...100).contains($0) }, "\(odd)")
+
+        // Heat and low disk at once: the worse one shows, heat on a tie.
+        func takeover(heat: Severity, disk: Severity) -> Area? {
+            var levels: [Area: Severity] = [:]
+            if heat > .ok { levels[.heat] = heat }
+            if disk > .ok { levels[.disk] = disk }
+            return StatusIcon.State(cpu: 0, gpu: 0, ram: 0, levels: levels).takeover
+        }
+        check("icon: heat or low disk, the worse one takes over (heat on a tie); neither, the dials",
+              takeover(heat: .warn, disk: .critical) == .disk && takeover(heat: .critical, disk: .warn) == .heat
+              && takeover(heat: .warn, disk: .warn) == .heat && takeover(heat: .critical, disk: .critical) == .heat
+              && takeover(heat: .ok, disk: .warn) == .disk && takeover(heat: .warn, disk: .ok) == .heat && takeover(heat: .ok, disk: .ok) == nil)
     }
 }
