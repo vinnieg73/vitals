@@ -1,9 +1,9 @@
 # Vitals — handoff
 
 _Last updated 2026-12-18 by Claude (thread "Revamp Vitals with Fable"): the **revamp is on the branch
-`fable-revamp`, version 1.4 (build 104), NOT merged, NOT installed**. `main` and the installed app are still 1.3
-(tag `v1.3`). Merging to main, tagging `v1.4` and installing need Vinnie's own typed words. See "The 1.4 revamp"
-just below for what changed and what is still to check._
+`fable-revamp`, version 1.4 (build 104), built and checked on the Mac (all green, see below), NOT merged, NOT
+installed**. `main` and the installed app are still 1.3 (tag `v1.3`). Merging to main, tagging `v1.4` and installing
+need Vinnie's own typed words. See "The 1.4 revamp" just below for what changed and what the Mac measured._
 
 ## The 1.4 revamp (branch `fable-revamp`, 2026-12-18)
 Vinnie asked for a "Fable revamp": five Opus helpers, one area each, every change read by the lead (Fable) before
@@ -13,10 +13,25 @@ it was merged into the branch. Core feel and every decision in "Decisions Vinnie
 - Cloud (Linux, headless Chromium): `node scripts/test-pages.js` 148 pass, 6 fail; the 6 are the Linux font-width
   case "'_windowserver' needs 89.1, has 90.0" that passes on the Mac (main had 124 pass and 10 such failures
   here; 4 of them are now fixed for any font). `node scripts/test-help.js` (new) 80 pass.
-- Mac: **the Swift on this branch was written without a compiler and has not been built yet.** To do, hidden:
-  build with 0 warnings, `--selftest` (180 on main; 226 expected: 11 sampling, 21 shell, 14 icon new), both page
-  test scripts (all pass expected), `--dump --bench` against main, `--render` of every page light and dark, and
-  the list under "Mac checks owed" below.
+- Mac (2026-12-18, cache build, everything hidden; the installed 1.3 kept running untouched): **the branch built
+  first time with 0 warnings and every check passed with no Swift or page fix needed.** `--selftest` 226 pass
+  (180 on main). `node scripts/test-pages.js` 154 pass, 0 fail (the 6 Linux font cases pass here).
+  `node scripts/test-help.js` 80 pass. Window, drop-down, Help and menu bar rendered light and dark with no page
+  errors, each looked at beside the same render from the 1.3 build: nothing worse, nothing cut off.
+- `--dump --bench`, three runs each, about 610 to 630 processes: **without process rows 1.5 to 1.7 ms a tick on
+  1.3, 0.5 ms on 1.4** (0.08% to 0.03% of one core: what the menu bar alone costs). With process rows 19.1 / 22.6 /
+  25.9 ms on 1.3 and 18.0 / 19.6 / 21.5 ms on 1.4: the same within the noise (the Mac was busier during the 1.3
+  runs, load average 11.5 against 4.7). Resident 29 to 31 MB both.
+- `--soak 6 window` on 1.4: app 18.2 MB at the start, 29.8 MB at 30 s, 24.4 MB at 6 min (flat). Page 62.8 MB at
+  30 s, 100.0 MB at 4.5 min, 101.5 MB at 6 min, still creeping about 1 MB a minute at the end: the same as the
+  2026-11-10 soak (72 to 100.6 MB), so not new, and still only checkable for real in a window left open.
+- One change made on the Mac: **the dial's needle is 0.3 pt shorter** (`r - 2.4` for `r - 2.1` in
+  `StatusIcon.drawDial`). At 2x the needle's round tip ran into the arc at every angle; now a clear pixel
+  separates them. It changes every dial a little, calm ones too; one line to put back if Vinnie prefers the old
+  needle. The other proposed tweak (the dial names' baseline, 19.6 to 19.5) was dropped: AppKit already puts a
+  text baseline on a whole pixel, so the picture came out pixel for pixel the same.
+- Redrawn with the final build: Resources/menubar-states-{light,dark}.png (same 9 states, same 2208 x 198 px;
+  captions now say strained / critical) and docs/shots/strip-{popover,window}{,-dark}.png (`--warm 40`).
 
 **What changed, by area** (commit messages have the detail)
 - *Sampling and data*: with only the menu bar showing, the process rows' page data is built once per read, not
@@ -45,19 +60,29 @@ it was merged into the branch. Core feel and every decision in "Decisions Vinnie
   right-click menu; the shortcut is retried when that menu opens; Open at Login is grayed out outside
   /Applications. build.sh --install can't leave a half-installed app and waits for the old copy to quit.
 
-**Mac checks owed** (beyond build, selftest and page tests)
-1. `--render popover x.png` finishes in about 2 s, not the 6 s fallback: proves page messages still arrive
-   (`PageBridge.trusted`). If not, Open Vitals / Help / Quit in the drop-down are dead: fix before anything else.
-2. Cache build started plainly while the installed copy runs: it must exit at once ("another copy is already
-   running"); `--render`, `--soak`, `--dump` must still run. After an install: exactly one copy.
-3. `--render menubar` light and dark: only the captions and the hubs of the gray dials beside a colored one may
-   differ from Resources/menubar-states-*.png. Then redraw those two files (Help cuts its cards out of them by
-   position: same 9 states, same size, or change `--i` in help.html).
-4. `--selftest` "clock: ... counts time asleep" passes (CLOCK_MONOTONIC_RAW includes sleep). If the hotkey retry
-   check or the "same picture" check fails for an AppKit reason, fix the check, not the app.
-5. Help in the real web view at 760 and 520 pt, light and dark; the drop-down is still 601 px with the sample feed.
-6. `--dump --bench` before and after: the "without process rows" figure should drop.
-7. After an install (his go-ahead first): CPU in a light and a dark menu bar, one copy running, charts kept.
+**Mac checks** (beyond build, selftest and page tests; done 2026-12-18 except the last)
+1. Page messages still arrive (`PageBridge.trusted`): yes. `--render popover` takes 4.5 s on this Mac, the same
+   as the 1.3 build (4.5 s; window and Help 4.1 to 4.2 s on both). The 6 s fallback would make it 8 s or more. ("About
+   2 s" was a guess: the first sample, the web process starting and the fixed 1.9 s of waits come to about 4.5 s.)
+2. One copy: the cache build started plainly while the installed 1.3 ran quit by itself in 0.09 s, exit 0, with
+   "another copy is already running (pid ...); this one quits"; with `--status-log`, 0.08 s and exit 1. `--render`,
+   `--soak`, `--dump` and `--selftest` all ran beside the installed copy, which kept its pid throughout.
+3. `--render menubar` against the 1.3 pictures, pixel by pixel and by eye, light and dark: before the needle
+   change only the captions and about 90 px at the hubs of the gray dials beside a colored one differed (the
+   darker blot is gone); the calm state and the four heat / disk states were identical. Both files then redrawn
+   (after the needle change, which touches the five dial states).
+4. `--selftest`: "clock: ... counts time asleep" passes, and so do the hotkey retry check and the "same picture"
+   check. No check had to be changed.
+5. Help in the real web view, all 10,855 pt of it at 760 pt wide and 13,674 pt at 520 pt, light and dark (a
+   scratch tool, renders/helpshot.swift, not in the repo: it scrolls `main` a screen at a time, photographs each
+   and runs test-help.js's "nothing runs off the side" check in WebKit): nothing runs off the side, no page
+   errors, all 29 "Yours" values filled from a live snapshot, the nine cut-outs centred in their frames with no
+   neighbour showing, the "On your menu bar now" card marked, the narrow layout stacks picture over text. The
+   drop-down is 601 pt long with this Mac's live numbers, before and after. Not checkable hidden: the sidebar
+   following the scroll (see CLAUDE.md, "Help": no animation frames off screen); Chromium checks it.
+6. `--dump --bench` before and after: the "without process rows" figure dropped from about 1.6 ms to 0.5 ms.
+7. Still owed, after an install (his go-ahead first): CPU in a light and a dark menu bar, one copy running, charts
+   kept, and a look at the new needle on the real menu bar.
 
 **Left for Vinnie to decide** (not done)
 - Menu bar colors per appearance: amber is weak on a light menu bar (1.95:1) and red on a dark one (2.9:1).

@@ -10,6 +10,7 @@ design/ and docs/mockups/ were removed 2026-11-10; they are in git history up to
 - A second menu bar launch quits by itself since 1.4 (`AppDelegate.olderCopy`): starting the cache build plainly, or with `--status-log`, while the installed copy runs exits at once (exit 1 for `--status-log`). `--dump`, `--render`, `--soak` and `--selftest` are not menu bar copies and run as before. build.sh --install waits for the old copy to quit before it starts the new one, for the same reason.
 - Never open windows on Vinnie's screen to test: use `--dump` and `--render` (borderless window parked at -40000,-40000, activation policy .prohibited).
 - Every Mac build, test and install runs in the background (Vinnie, 2026-10-20: "you keep taking control of my computer"): no focus grabs, no foreground launches; relaunch with `open -g` (build.sh does).
+- A `--render` of a page takes about 4.5 s on this Mac when the page's "ready" message arrives (first sample, web process start, 1.9 s of fixed waits) and 8 s or more when it doesn't (the 6 s fallback). Time it against the previous build's render, not against a guess.
 - Never run `/Applications/Vitals.app/Contents/MacOS/Vitals <flag>` to test a new flag before installing: an older build ignores unknown flags and starts a second menu bar copy (two icons, 2026-11-05). Test flags on the cache build (`~/Library/Caches/VitalsBuild/Vitals.app`), then install. Builds from 2026-11-10 on refuse an option they don't know (`Flags` in main.swift) instead of starting; add a new option to `Flags.known` or it exits with "unknown option".
 - `open -g` failed once with error -600 right after the old copy was killed (2026-11-10), leaving the new build installed but not running. build.sh now retries it and ends with an error unless exactly one Vitals runs from /Applications; if an install still ends with an error, read it (nothing may be running).
 - Ad hoc signing makes macOS forget privacy answers on every rebuild.
@@ -19,6 +20,7 @@ design/ and docs/mockups/ were removed 2026-11-10; they are in git history up to
 - NSStatusItem Preferred Position values on macOS 27 are not screen coordinates and can't be seeded reliably; only autosaveName plus a user ⌘-drag.
 - KVO on a status button's `effectiveAppearance` fires again when you set its image: redraw only when the light/dark match really changes, or it loops (~95% of a core, 2026-10-19). An off-screen button doesn't show this; only the real menu bar does.
 - Drawing into an `NSBitmapImageRep` at 3x: set `rep.size` (points) BEFORE making the `NSGraphicsContext` from it. Set after, the context works in pixels and the picture lands at a third of the size in one corner; a test that only counts or colors pixels still passes (the selftest's icon check did, until it measured where the ink was, 2026-12-14).
+- AppKit puts a text baseline on a whole pixel by itself: moving the dial names' baseline from 19.6 to 19.5 pt changed no pixel at 2x (2026-12-18). To judge an icon tweak, render the strip before and after and count the pixels that differ before looking for a difference.
 - An SF Symbol's image has empty room around its drawing, different for each symbol (the drive drew 15 pt wide in a 20 pt box). To size a symbol or set a gap beside it, measure the drawing itself (`StatusIcon.glyphs`), not `image.size`.
 
 ### The pages: numbers that must fit
@@ -31,6 +33,7 @@ design/ and docs/mockups/ were removed 2026-11-10; they are in git history up to
 ### Help
 - Help's section ids are an interface: `openHelp(section:)`, `data-section` and `help.html#id` links reach them. Never rename one; scripts/test-help.js fails if one the code asks for is missing.
 - Help cuts each menu bar state out of `Resources/menubar-states-{light,dark}.png` by position (80 pt cells at 3x, 2208 x 198 px for 9 states, `.mb` in help.html). Redrawing the strip with other states or sizes means updating `.mb` and the `--i` numbers; scripts/test-help.js checks the picture size (2026-12-18).
+- WebKit runs no animation frames (`requestAnimationFrame`) in a window that isn't on screen, so `--render` and `--soak` never run what a page does in one: Help's sidebar following the scroll, the window's rows on scroll and resize. A hidden render can't check those; the Chromium tests do. Never put something a hidden render must show (a first draw, an answer to Swift) behind an animation frame (2026-12-18).
 - Help's page scrolls inside `main` (the body doesn't scroll), so a "full page" screenshot, and `--render help`, show only the first screen. To look at all of it headless, set the viewport height to `main.scrollHeight` first.
 
 ### macOS facts the sampler depends on

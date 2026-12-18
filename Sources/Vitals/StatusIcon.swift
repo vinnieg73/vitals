@@ -309,7 +309,7 @@ enum StatusIcon {
             let angle = (190 - 200 * CGFloat(min(100, max(0, pct))) / 100) * .pi / 180
             let needle = NSBezierPath()
             needle.move(to: c)
-            needle.line(to: NSPoint(x: c.x + cos(angle) * (r - 2.1), y: c.y - sin(angle) * (r - 2.1)))
+            needle.line(to: NSPoint(x: c.x + cos(angle) * (r - 2.4), y: c.y - sin(angle) * (r - 2.4)))
             needle.lineWidth = 1.7
             needle.lineCapStyle = .round
             needle.stroke()
