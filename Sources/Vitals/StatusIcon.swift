@@ -297,22 +297,37 @@ enum StatusIcon {
 
     /// A gauge with the needle at `pct` (0–100), y down: the arc runs from 190° to -10°.
     private static func drawDial(center c: NSPoint, radius r: CGFloat, pct: Double, color: NSColor) {
-        color.setStroke()
-        color.setFill()
-        let arc = NSBezierPath()
-        // Flipped: angles go clockwise on screen, so draw the top half from 170° to 370°.
-        arc.appendArc(withCenter: c, radius: r, startAngle: 170, endAngle: 370, clockwise: false)
-        arc.lineWidth = 1.7
-        arc.lineCapStyle = .round
-        arc.stroke()
-        let angle = (190 - 200 * CGFloat(min(100, max(0, pct))) / 100) * .pi / 180
-        let needle = NSBezierPath()
-        needle.move(to: c)
-        needle.line(to: NSPoint(x: c.x + cos(angle) * (r - 2.1), y: c.y - sin(angle) * (r - 2.1)))
-        needle.lineWidth = 1.7
-        needle.lineCapStyle = .round
-        needle.stroke()
-        NSBezierPath(ovalIn: NSRect(x: c.x - 1.6, y: c.y - 1.6, width: 3.2, height: 3.2)).fill()
+        func shapes(_ ink: NSColor) {
+            ink.setStroke()
+            ink.setFill()
+            let arc = NSBezierPath()
+            // Flipped: angles go clockwise on screen, so draw the top half from 170° to 370°.
+            arc.appendArc(withCenter: c, radius: r, startAngle: 170, endAngle: 370, clockwise: false)
+            arc.lineWidth = 1.7
+            arc.lineCapStyle = .round
+            arc.stroke()
+            let angle = (190 - 200 * CGFloat(min(100, max(0, pct))) / 100) * .pi / 180
+            let needle = NSBezierPath()
+            needle.move(to: c)
+            needle.line(to: NSPoint(x: c.x + cos(angle) * (r - 2.1), y: c.y - sin(angle) * (r - 2.1)))
+            needle.lineWidth = 1.7
+            needle.lineCapStyle = .round
+            needle.stroke()
+            NSBezierPath(ovalIn: NSRect(x: c.x - 1.6, y: c.y - 1.6, width: 3.2, height: 3.2)).fill()
+        }
+        // A see-through ink (`labelColor`: the gray dials beside a strained one) drawn shape by shape doubles up
+        // where the needle crosses the hub, a darker blot the calm (template) dials don't have. Draw it opaque in
+        // a layer and give the layer the ink's alpha, so every pixel of the dial gets it once.
+        if let rgb = color.usingColorSpace(.sRGB), rgb.alphaComponent < 1, let cg = NSGraphicsContext.current?.cgContext {
+            cg.saveGState()
+            cg.setAlpha(rgb.alphaComponent)
+            cg.beginTransparencyLayer(auxiliaryInfo: nil)
+            shapes(rgb.withAlphaComponent(1))
+            cg.endTransparencyLayer()
+            cg.restoreGState()
+        } else {
+            shapes(color)
+        }
     }
 
     /// The two fixed words beside a takeover symbol: what it is, then how bad.

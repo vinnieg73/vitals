@@ -8,6 +8,38 @@ extension SelfTest {
         judgeEdges()
         takeoverRedraws()
         tooltips()
+        evenInk()
+    }
+
+    /// `img` drawn into a bitmap at 3x, the picture filling it (rows top to bottom, like the picture's y).
+    private static func pixels(_ img: NSImage) -> NSBitmapImageRep? {
+        let w = Int(img.size.width) * 3, h = Int(img.size.height) * 3
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return nil }
+        rep.size = img.size   // in points, before the context is made from it
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        img.draw(in: NSRect(origin: .zero, size: img.size))
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    /// Beside a strained dial the others are drawn in the see-through `labelColor`: one even tone, with no darker
+    /// spot where the needle crosses the hub (the calm, template dials never had one).
+    private static func evenInk() {
+        let state = StatusIcon.State(cpu: 50, gpu: 10, ram: 94, levels: [.memory: .warn])   // CPU needle straight up
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            guard let look = NSAppearance(named: name), let rep = pixels(StatusIcon.dials(state, appearance: look)) else {
+                check("icon: the gray dials beside a strained one draw (\(name.rawValue))", false, "couldn't draw")
+                continue
+            }
+            let arc = rep.colorAt(x: 27, y: 12)?.alphaComponent ?? 0   // the CPU dial's arc at its top: (9, 4.0) pt
+            let hub = rep.colorAt(x: 27, y: 32)?.alphaComponent ?? 0   // its hub, under the needle: (9, 10.9) pt
+            check("icon: a gray dial beside a strained one is one even tone, no darker blot at the hub (\(name.rawValue))",
+                  arc > 0.5 && abs(hub - arc) < 0.04, String(format: "arc %.2f, hub %.2f", arc, hub))
+        }
     }
 
     /// The tooltip (also VoiceOver's label) for every state, in plain words: what the picture shows comes first.
