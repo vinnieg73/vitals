@@ -253,8 +253,10 @@ final class DailyBaseline {
         for (k, v) in current where v < (lastSeen[k] ?? 0) { base[k] = 0 }
         // Merge, so an interface that's down at midnight still has a baseline when it comes back.
         lastSeen.merge(current) { $1 }
-        // Saved every 5 minutes (and on quit): a crash loses at most that much of "since the last value".
-        if Date().timeIntervalSince(lastSaved) > 300 { save() }
+        // Saved every 5 minutes (and on quit): a crash loses at most that much of "since the last value". A clock set
+        // back counts as due, or there'd be no save until it caught up with the last one.
+        let sinceSaved = Date().timeIntervalSince(lastSaved)
+        if sinceSaved > 300 || sinceSaved < 0 { save() }
         var out: [String: UInt64] = [:]
         for (k, v) in current {
             let b = base[k] ?? 0

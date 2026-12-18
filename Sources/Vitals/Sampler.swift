@@ -15,7 +15,8 @@ final class Sampler: @unchecked Sendable {
     private var prevDisk: (read: UInt64, written: UInt64)?
     private var prevNet: Network.Counters?
     private var prevNetIface: String?
-    private var prevAt: Date?
+    /// When the last full sample was taken, in `Sampler.clock()` seconds (not the date: see there).
+    private var prevAt: Double?
 
     // The strip charts: every sample, the last 5 minutes (DATA.md `live`).
     private static let liveLength = 150
@@ -30,10 +31,10 @@ final class Sampler: @unchecked Sendable {
     private var historySavedAt = Date()   // queue only
 
     private var iface: (bsd: String, name: String)?
-    private var ifaceCheckedAt = Date.distantPast
+    private var ifaceCheckedAt = -Double.infinity   // `Sampler.clock()` seconds
     // Free space asks CacheDelete for purgeable space, which is slow-ish: once a minute is plenty.
     private var vol: (name: String?, total: UInt64?, free: UInt64?) = (nil, nil, nil)
-    private var volCheckedAt = Date.distantPast
+    private var volCheckedAt = -Double.infinity     // `Sampler.clock()` seconds
     // Battery and fan only show in the window and popover: read while a page shows, else keep the last reading.
     private var power: Power.Reading?
     private var fanRPM: Any = NSNull()
@@ -47,14 +48,19 @@ final class Sampler: @unchecked Sendable {
     /// A page is showing. Process rows (and battery / fan) are only sampled then; with just the menu bar, only
     /// what the dials and the charts' history need.
     private var wantProcesses = true
-    private var lastProcs: ProcessSampler.Result?
+    /// The process rows as the pages get them, and their totals: made once each time the rows are sampled. With no
+    /// page showing, every tick reuses them as they are instead of building ~1,500 rows again for nobody.
+    private var lastRows: (json: [[String: Any]], totals: [String: Any])?
     private var lastForPage = false   // queue only: the last sample was taken while a page showed (fresh rows)
 
     /// `historyFile`: only the installed menu bar app passes one (`AppDelegate.historyFile`). What it holds is
     /// loaded now; it's written back at most every 5 minutes and by `saveState()` (quit, before sleep).
+    /// A file a newer Vitals wrote (a later format) is left as it is: this copy keeps its charts in memory only,
+    /// so going back a version and forward again loses nothing.
     init(historyFile: URL? = nil) {
-        self.historyFile = historyFile
-        if let historyFile, let kept = LongHistory.load(from: historyFile) { longHist = kept }
+        let file = historyFile.flatMap { LongHistory.isNewerFormat(at: $0) ? nil : $0 }
+        self.historyFile = file
+        if let file, let kept = LongHistory.load(from: file) { longHist = kept }
     }
 
     func start() {
@@ -88,7 +94,7 @@ final class Sampler: @unchecked Sendable {
     /// network over a few ms, a spike that flattens a chart's scale for 5 minutes. Then the last snapshot stands, and
     /// if it was taken without a page (stale process rows) and a page now wants them, it gets fresh rows only.
     private func sampleIfDue() {
-        let ago = prevAt.map { Date().timeIntervalSince($0) }
+        let ago = prevAt.map { Self.clock() - $0 }
         if let ago, ago >= 0, ago < 0.5 {
             guard wantProcesses && !lastForPage, let snap = latest else { return }
             let s = withFreshRows(snap)
@@ -105,11 +111,12 @@ final class Sampler: @unchecked Sendable {
     /// sampled, not over the last few ms.
     private func withFreshRows(_ snap: [String: Any]) -> [String: Any] {
         let procs = processes.sample()
-        lastProcs = procs
+        let rows = Self.pageRows(procs)
+        lastRows = rows
         lastForPage = true
         var out = snap
-        out["processes"] = procs.rows.map { $0.json() }
-        out["totals"] = ["processes": procs.processes, "threads": procs.threads]
+        out["processes"] = rows.json
+        out["totals"] = rows.totals
         // The battery and fan too: the snapshot's were read when a page last showed, maybe hours ago.
         out["energy"] = energySection(fresh: true, impact: num(procs.rows.reduce(0) { $0 + ($1.energy ?? 0) }, 1))
         if wantLong { out["long"] = longHist.json() }
@@ -176,9 +183,9 @@ final class Sampler: @unchecked Sendable {
     // MARK: -
 
     private func sample() -> [String: Any] {
-        let now = Date()
-        let dt = prevAt.map { now.timeIntervalSince($0) } ?? 0
-        prevAt = now
+        let now = Date(), at = Self.clock()
+        let dt = prevAt.map { at - $0 } ?? 0
+        prevAt = at
         // More than 10 s since the last sample (the Mac slept, or Vitals was resting at one sample a minute):
         // no disk / network rates across it, and a gap in the 5-minute charts rather than a fake dip.
         let gap = dt > 10
@@ -186,18 +193,24 @@ final class Sampler: @unchecked Sendable {
         let memory = memorySection()
         let cpu = cpuSection()
         let gpu = GPU.stats(), gpuPct = gpu.pct
-        let procs: ProcessSampler.Result
-        let freshProcs = wantProcesses || lastProcs == nil
-        lastForPage = wantProcesses
-        if freshProcs { procs = processes.sample(); lastProcs = procs } else { procs = lastProcs! }
+        let rows: (json: [[String: Any]], totals: [String: Any])
         // Energy impact needs the process rows, which are only sampled while a page shows; null otherwise
         // (and on the first sample, which has no rates yet).
-        let impact: Any = freshProcs && dt > 0 ? num(procs.rows.reduce(0) { $0 + ($1.energy ?? 0) }, 1) : NSNull()
+        var impact: Any = NSNull()
+        lastForPage = wantProcesses
+        if wantProcesses || lastRows == nil {
+            let procs = processes.sample()
+            rows = Self.pageRows(procs)
+            lastRows = rows
+            if dt > 0 { impact = num(procs.rows.reduce(0) { $0 + ($1.energy ?? 0) }, 1) }
+        } else {
+            rows = lastRows!
+        }
 
         // Disk
-        if Date().timeIntervalSince(volCheckedAt) >= 60 {
+        if at - volCheckedAt >= 60 {
             vol = Disk.volume()
-            volCheckedAt = Date()
+            volCheckedAt = at
             // Foundation caches the system time zone; once a minute, look again (travel, or a change in Settings),
             // so "today" rolls over at the right midnight.
             NSTimeZone.resetSystemTimeZone()
@@ -205,14 +218,14 @@ final class Sampler: @unchecked Sendable {
         let diskNow = Disk.counters()
         var readBps: Any = NSNull(), writeBps: Any = NSNull()
         if let d = diskNow, let p = prevDisk, dt > 0, !gap {
-            readBps = num(Double(d.read &- p.read) / dt, 0)
-            writeBps = num(Double(d.written &- p.written) / dt, 0)
+            readBps = Self.rate(d.read, p.read, dt)
+            writeBps = Self.rate(d.written, p.written, dt)
         }
         prevDisk = diskNow
 
         // Network (primary interface, re-checked every 10 s)
-        if now.timeIntervalSince(ifaceCheckedAt) > 10 {
-            ifaceCheckedAt = now
+        if at - ifaceCheckedAt > 10 {
+            ifaceCheckedAt = at
             if let bsd = Network.primaryInterface() {
                 // The display name ("Wi-Fi") asks SystemConfiguration for every interface: only when it changes.
                 if bsd != iface?.bsd { iface = (bsd, Network.displayName(bsd: bsd) ?? bsd) }
@@ -222,10 +235,10 @@ final class Sampler: @unchecked Sendable {
         var net: [String: Any] = ["iface": iface?.name ?? NSNull(), "inBps": NSNull(), "outBps": NSNull(),
                                   "packetsInPs": NSNull(), "packetsOutPs": NSNull()]
         if let n = netNow, let p = prevNet, prevNetIface == iface?.bsd, dt > 0, !gap {
-            net["inBps"] = num(Double(n.inBytes &- p.inBytes) / dt, 0)
-            net["outBps"] = num(Double(n.outBytes &- p.outBytes) / dt, 0)
-            net["packetsInPs"] = num(Double(n.inPackets &- p.inPackets) / dt, 0)
-            net["packetsOutPs"] = num(Double(n.outPackets &- p.outPackets) / dt, 0)
+            net["inBps"] = Self.rate(n.inBytes, p.inBytes, dt)
+            net["outBps"] = Self.rate(n.outBytes, p.outBytes, dt)
+            net["packetsInPs"] = Self.rate(n.inPackets, p.inPackets, dt)
+            net["packetsOutPs"] = Self.rate(n.outPackets, p.outPackets, dt)
         }
         prevNet = netNow
         prevNetIface = iface?.bsd
@@ -297,11 +310,29 @@ final class Sampler: @unchecked Sendable {
             "network": net,
             "strain": strain,
             "live": liveOut,
-            "totals": ["processes": procs.processes, "threads": procs.threads],
-            "processes": procs.rows.map { $0.json() },
+            "totals": rows.totals,
+            "processes": rows.json,
         ]
         if wantLong { out["long"] = longHist.json() }
         return out
+    }
+
+    /// The rows and their totals as the snapshot carries them.
+    private static func pageRows(_ p: ProcessSampler.Result) -> (json: [[String: Any]], totals: [String: Any]) {
+        (p.rows.map { $0.json() }, ["processes": p.processes, "threads": p.threads])
+    }
+
+    /// Seconds on a clock that keeps counting while the Mac sleeps and never jumps when the date or time is changed
+    /// (by hand, or macOS correcting it). Rates, gaps and "once a minute" go by this; the snapshot's time, "today"
+    /// and the long charts' minutes go by the date.
+    static func clock() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1e9 }
+
+    /// Per second from two readings of a counter `dt` seconds apart. Null when it went down: a counter that started
+    /// over (a network interface or a drive that went away and came back) would otherwise wrap round to an absurd
+    /// rate that flattens a chart's scale for 5 minutes and lands in the 12-hour history.
+    static func rate(_ now: UInt64, _ before: UInt64, _ dt: Double) -> Any {
+        guard now >= before, dt > 0 else { return NSNull() }
+        return num(Double(now - before) / dt, 0)
     }
 
     /// Who Vitals runs as: the only user whose processes the pages offer to quit.
@@ -378,9 +409,10 @@ final class Sampler: @unchecked Sendable {
         var cores: [(kind: String, pct: Double)] = []
         for (i, t) in ticks.enumerated() {
             let p = prevTicks[i]
-            let u = (t[Int(CPU_STATE_USER)] &- p[Int(CPU_STATE_USER)]) + (t[Int(CPU_STATE_NICE)] &- p[Int(CPU_STATE_NICE)])
-            let s = t[Int(CPU_STATE_SYSTEM)] &- p[Int(CPU_STATE_SYSTEM)]
-            let id = t[Int(CPU_STATE_IDLE)] &- p[Int(CPU_STATE_IDLE)]
+            func ticks(_ state: Int) -> UInt64 { CPUTicks.delta(t[state], p[state]) }
+            let u = ticks(Int(CPU_STATE_USER)) + ticks(Int(CPU_STATE_NICE))
+            let s = ticks(Int(CPU_STATE_SYSTEM))
+            let id = ticks(Int(CPU_STATE_IDLE))
             user += u; sys += s; idle += id
             let all = u + s + id
             let kind = i < host.coreKinds.count ? host.coreKinds[i] : "E"
