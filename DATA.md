@@ -103,6 +103,36 @@ Energy (the menu bar dials' order, then the rest), each row found by its name. T
                                              // output is watts + batteryW; it isn't sent.)
   },
 
+  // The Dock row. ABSENT (the key is left out) unless the Anker dock (USB 291A:010C, controller A210C) is plugged in; the
+  // pages show the row only while it is there. Read while a page shows (and at the first sample); with no page the last
+  // reading stands. Plugging and unplugging is an IOKit notification (Dock.swift), not a poll. Everything is read-only
+  // (registry, CoreGraphics, one SIOCGIFMEDIA question to the dock's network card); no serial number, MAC address or
+  // network name is in it. Any field may be null.
+  dock: {
+    vendor: "Anker",                         // the dock's USB 3 transport's Manufacturer
+    linkGbps: 10,                            // the Mac-to-dock link, IOPortTransportStateUSB3 DataRateDescription ("10 Gbps"); null if USB 3 isn't up
+    display: null | {                        // the external display the dock drives; null: none
+      name: "KG271U N3",                     // the dock's DisplayPort transport's ProductName ("Display" if it can't be tied to one)
+      width: 2560, height: 1440,             // pixels in the current mode
+      hz: 144, maxHz: 144,                   // the current refresh rate, and the highest the display offers at this resolution (whole Hz)
+      onDock: true                           // proven by the registry (the display's EDID vendor and model match a DisplayPort
+                                             // transport on the dock's USB-C port). false: the first external display, shown anyway
+    },
+    ethernet: null | {                       // the dock's Realtek USB card (0BDA:8153); null: not found
+      linkUp: false,                         // SIOCGIFMEDIA says "active"; "autoselect (none)" is a cable that isn't there
+      mbps: null, fullDuplex: null,          // the speed and duplex of an up link (10, 100, 1000, 2500...); null while down
+      maker: "Realtek"
+    },
+    power: {
+      source: "own" | "dock" | "battery",    // "dock" only when the power source the Mac picked (IOPortFeaturePowerSource with a
+                                             // WinningPowerSourceOption) sits on the dock's own port (type and number); "battery":
+                                             // not on a charger; otherwise "own" (MagSafe or another port)
+      watts                                  // source "dock": that contract's maximum power, whole W; else null
+    },
+    usb: { devices: 0 }                      // devices under the dock's USB controller that aren't the dock's own 8 chips (4 hubs, the
+                                             // network card, its controller, 2 Billboard devices). Never the Mac's other ports
+  },
+
   disk: {
     volume: "Macintosh HD", totalBytes, usedBytes, freeBytes,   // the startup volume, read once a minute. free = available
                                              // for important use, purgeable space included (as Finder counts it); used = total - free

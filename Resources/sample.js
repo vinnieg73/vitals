@@ -163,6 +163,22 @@
     snap.disk.freeBytes = Math.round(snap.disk.totalBytes * (lowDisk[1] === "crit" ? .02 : .08) / 1e8) * 1e8;
     snap.disk.usedBytes = snap.disk.totalBytes - snap.disk.freeBytes;
   }
+  // ?dock=today / busy / look: the Dock row (snap.dock exists only while the dock is plugged in; the default is no dock).
+  // The same four states as `Vitals --fake-dock`: today = what the real dock shows with nothing plugged into it (no cable,
+  // the Mac's own charger, 0 devices, 144 of 144 Hz), busy = 3 devices, a gigabit cable, the dock charging the Mac at 90 W,
+  // look = the display at 60 of 144 Hz and a cable that linked at 100 Mb/s.
+  var dockQ = /dock=(none|today|busy|look)/.exec(q0);
+  if (dockQ && dockQ[1] !== "none") {
+    var st = dockQ[1], hz = st === "look" ? 60 : 144;
+    snap.dock = {
+      vendor: "Anker", linkGbps: 10,
+      display: { name: "KG271U N3", width: 2560, height: 1440, hz: hz, maxHz: 144, onDock: true },
+      ethernet: { linkUp: st !== "today", mbps: st === "busy" ? 1000 : st === "look" ? 100 : null, fullDuplex: st === "today" ? null : true, maker: "Realtek" },
+      power: { source: st === "busy" ? "dock" : "own", watts: st === "busy" ? 90 : null },
+      usb: { devices: st === "busy" ? 3 : st === "look" ? 1 : 0 }
+    };
+  }
+
   var freePart = snap.disk.freeBytes / snap.disk.totalBytes;
   snap.strain.disk = freePart < .03 ? "crit" : freePart < .10 ? "warn" : "ok";
 

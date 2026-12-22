@@ -251,8 +251,19 @@ function gapSnapshot(base, real, gap) {
     // The widest thing each formatter can print: `big` is past every switch (loads over 100, swap over 100 GB,
     // totals in TB), `wide` is just under them (99.9 loads, 99.99 GB swap, 999.9 GB / 99.9 GB totals).
     const G = 1073741824;
+    // The widest the Dock row can print (a long monitor name; a rate over 99 Hz of one over 99; a link of 2.5 Gb/s; a dock
+    // charging at 240 W; a hub of 127 devices): `big` is the longest of each, `wide` the plainest that is still wide.
+    const dockOf = (o) => Object.assign({ vendor: "Anker", linkGbps: 10, display: { name: "KG271U N3", width: 2560, height: 1440, hz: 144, maxHz: 144, onDock: true },
+      ethernet: { linkUp: false, mbps: null, fullDuplex: null, maker: "Realtek" }, power: { source: "own", watts: null }, usb: { devices: 0 } }, o);
+    const WIDEST_DOCK = {
+      big: dockOf({ vendor: "Plugable Technologies", linkGbps: 40, display: { name: "Dell UltraSharp U4025QW Curved Thunderbolt Hub Monitor", width: 5120, height: 2160, hz: 120, maxHz: 240, onDock: true },
+        ethernet: { linkUp: true, mbps: 2500, fullDuplex: false, maker: "Realtek" }, power: { source: "dock", watts: 240 }, usb: { devices: 127 } }),
+      wide: dockOf({ display: { name: "KG271U N3", width: 3840, height: 2160, hz: 60, maxHz: 144, onDock: true }, ethernet: { linkUp: true, mbps: 100, fullDuplex: true, maker: "Realtek" },
+        power: { source: "dock", watts: 100 }, usb: { devices: 12 } }),
+    };
     function heavy(base, form, power) {
       const s = JSON.parse(JSON.stringify(base)), big = form === "big";
+      s.dock = JSON.parse(JSON.stringify(WIDEST_DOCK[form]));
       const total = big ? 1919.2e9 : 999.94e9, rate = 999.94e6;
       Object.assign(s.memory, { totalBytes: 128 * G, usedBytes: 127.53 * G, appBytes: 110.84 * G, wiredBytes: 112.71 * G, compressedBytes: 113.07 * G,
         cachedBytes: 112.34 * G, pressurePct: 100, swapUsedBytes: (big ? 116.47 : 99.99) * G, swapTotalBytes: (big ? 117 : 99.99) * G, swapOutBytesSinceBoot: (big ? 12300 : 999) * G });
@@ -308,6 +319,27 @@ function gapSnapshot(base, real, gap) {
       });
       return out;
     });
+    // Every problem in the Dock row's four stats: all of each value shows (the long monitor name may give way, with "…", but only in
+    // its own small line), nothing runs past its column, the cells keep clear of each other, the name and its line are whole.
+    const dockProblems = (longName) => page.evaluate((longName) => {
+      const out = [], row = document.getElementById("dock"), r = document.createRange();
+      if (row.hidden) return ["the Dock row is hidden"];
+      const cells = Array.from(row.querySelectorAll(".st"));
+      if (cells.length !== 4) out.push("expected four stats, found " + cells.length);
+      cells.forEach((c, i) => {
+        const cb = c.getBoundingClientRect(), key = c.querySelector(".k").textContent, v = c.querySelector(".v"), sub = c.querySelector(".s");
+        v.querySelectorAll("b").forEach((b) => { if (b.scrollWidth > b.clientWidth) out.push(key + " '" + b.textContent + "' is cut off"); });
+        r.selectNodeContents(v);
+        const q = r.getBoundingClientRect();
+        if (v.scrollWidth > v.clientWidth || q.right > cb.right + 0.5) out.push(key + " value '" + v.textContent + "' runs past its column");
+        if (!(longName && key === "Display") && sub.scrollWidth > sub.clientWidth) out.push(key + " line '" + sub.textContent + "' is cut off");
+        const next = cells[i + 1];
+        if (next) { r.selectNodeContents(v); const mine = r.getBoundingClientRect().right; if (next.getBoundingClientRect().left - mine < 12) out.push(key + " is " + (next.getBoundingClientRect().left - mine).toFixed(1) + " px from the next stat"); }
+        if (cb.bottom > row.getBoundingClientRect().bottom + 0.5) out.push(key + " reaches below its row");
+      });
+      row.querySelectorAll(".nm b, .nm span").forEach((t) => { if (t.scrollWidth > t.clientWidth) out.push("name '" + t.textContent + "' is cut off"); });
+      return out;
+    }, longName);
     const loadCell = () => page.evaluate(() => Array.from(document.querySelectorAll("#ch-cpu .kv dt")).filter((d) => d.textContent === "Load").map((d) => d.nextElementSibling.textContent.replace(/\s+/g, " ").trim())[0]);
     const captionGap = () => page.evaluate(() => {
       const r = document.createRange(), cap = document.querySelector("#ch-energy .ro .bl"), dt = document.querySelector("#ch-energy .kv dt");
@@ -328,6 +360,7 @@ function gapSnapshot(base, real, gap) {
         for (const form of ["big", "wide"]) for (const power of ["plugged", "battery", "desktop"]) {
           await page.evaluate((s) => window.Vitals.update(s), heavy(base, form, power));
           (await statProblems()).forEach((t) => bad.push(form + " " + power + ": " + t));
+          (await dockProblems(form === "big")).forEach((t) => bad.push(form + " " + power + " dock: " + t));
           gaps.push(await captionGap());
         }
         check(at + "no stat is cut off or crowded (huge numbers; plugged in, on battery, no battery)", bad.length === 0, bad.join("; "));
@@ -975,6 +1008,123 @@ function gapSnapshot(base, real, gap) {
     const closed = await page.evaluate(() => document.getElementById("veil").hidden);
     check("window: ⌘⌫ in the search field never asks to quit; from the list it does, and Tab stays on the sheet's buttons",
       !inField.sheet && askedQuit.sheet && askedQuit.focus === "qYes" && tabs.join() === "qNo,qYes,qNo" && closed, JSON.stringify([inField, askedQuit, tabs, closed]));
+
+    /* ---------- the Dock row: there only while the dock is plugged in, in the drop-down and the window ---------- */
+    // Stats only, grayscale, amber only where a number is under what the hardware can do (a display under its top rate, a cable that
+    // linked under 1 Gb/s), no dots or badges. States: today (no cable, own charger, 0 devices, 144 of 144 Hz), busy (3 devices, 1 Gb/s,
+    // the dock charging at 90 W), look (60 of 144 Hz, 100 Mb/s). The same four as `Vitals --fake-dock` and sample.js's ?dock=.
+    const DOCK = {
+      today: dockOf({}),
+      busy: dockOf({ ethernet: { linkUp: true, mbps: 1000, fullDuplex: true, maker: "Realtek" }, power: { source: "dock", watts: 90 }, usb: { devices: 3 } }),
+      look: dockOf({ display: { name: "KG271U N3", width: 2560, height: 1440, hz: 60, maxHz: 144, onDock: true },
+        ethernet: { linkUp: true, mbps: 100, fullDuplex: true, maker: "Realtek" }, usb: { devices: 1 } }),
+    };
+    const nb = (t) => t.replace(/\u00a0/g, " ");
+    const WANT_POP = {
+      today: ["KG271U N3 · 144 Hz", "No cable", "Own charger", "0 devices"], busy: ["KG271U N3 · 144 Hz", "1 Gb/s", "Charging Mac, 90 W", "3 devices"],
+      look: ["KG271U N3 · 60 of 144 Hz", "100 Mb/s", "Own charger", "1 device"] };
+    const WANT_WIN = {
+      today: ["144 Hz|KG271U N3 · 2560×1440", "No cable|Wi-Fi is carrying traffic", "Own charger|96 W, not through the dock", "0 devices|Dock link 10 Gb/s"],
+      busy: ["144 Hz|KG271U N3 · 2560×1440", "1 Gb/s|Full duplex · Realtek", "Charging Mac|90 W in", "3 devices|Dock link 10 Gb/s"],
+      look: ["60 Hz of 144|KG271U N3 · 2560×1440", "100 Mb/s|Full duplex · Realtek", "Own charger|96 W, not through the dock", "1 device|Dock link 10 Gb/s"] };
+    const WANT_AMBER = { today: [], busy: [], look: ["pop: · 60 of 144 Hz|100 Mb/s", "win:60|100"] };
+    const withDock = (d) => { const x = JSON.parse(JSON.stringify(base)); if (d) x.dock = JSON.parse(JSON.stringify(d)); return x; };
+    const dockLook = (sel) => page.evaluate((sel) => {
+      const css = (v) => { const i = document.createElement("i"); i.style.color = "var(" + v + ")"; document.body.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+      const warn = css("--warn"), crit = css("--crit"), root = document.querySelector(sel);
+      return { hidden: root.hidden || root.getBoundingClientRect().height === 0, height: root.getBoundingClientRect().height,
+        amber: Array.from(root.querySelectorAll("*")).filter((e) => getComputedStyle(e).color === warn && !e.querySelector("*")).map((e) => e.textContent),
+        red: Array.from(root.querySelectorAll("*")).filter((e) => getComputedStyle(e).color === crit).length,
+        marks: root.querySelectorAll("i, .mdot, .badge, svg, img, canvas").length,
+        pop: Array.from(root.querySelectorAll(".ls .v")).map((e) => e.textContent),
+        win: Array.from(root.querySelectorAll(".st")).map((c) => Array.from(c.querySelector(".v").children).map((e) => e.textContent).join(" ") + "|" + c.querySelector(".s").textContent),
+        link: (root.querySelector("#dock-link") || root.querySelector(".nm span") || {}).textContent };
+    }, sel);
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const at = "dock " + scheme + ": ";
+      // --- drop-down ---
+      await page.setViewportSize({ width: 356, height: 900 });
+      await page.goto(url("popover.html"));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      const noDock = await dockLook("#p-dock"), pageH = (await page.evaluate(() => document.body.getBoundingClientRect().height));
+      check(at + "drop-down: no Dock row without a dock (the sample feed has none), and the drop-down is 601 px", noDock.hidden && pageH === 601, JSON.stringify([noDock.hidden, pageH]));
+      for (const st of ["today", "busy", "look"]) {
+        await page.evaluate((x) => window.Vitals.update(x), withDock(DOCK[st]));
+        const d = await dockLook("#p-dock"), h = await page.evaluate(() => document.body.getBoundingClientRect().height);
+        check(at + "drop-down " + st + ": the four lines say " + WANT_POP[st].join(" / "), !d.hidden && d.pop.map(nb).join(" / ") === WANT_POP[st].join(" / ") && d.link === "USB-C 10 Gb/s", JSON.stringify(d.pop));
+        const wantAmber = WANT_AMBER[st].filter((x) => x.startsWith("pop:")).map((x) => x.slice(4)).join("|");
+        check(at + "drop-down " + st + ": amber only where a number is under its best (" + (wantAmber || "nowhere") + "), never red, no dots or badges",
+          d.amber.map(nb).join("|") === wantAmber && d.red === 0 && d.marks === 0, JSON.stringify([d.amber, d.red, d.marks]));
+        check(at + "drop-down " + st + ": the panel adds the same 92 px each time", h - pageH === 92, String(h - pageH));
+      }
+      // it goes away again when the dock is unplugged (the next snapshot has no `dock`), and a half-empty object doesn't throw
+      await page.evaluate((x) => window.Vitals.update(x), withDock(null));
+      check(at + "drop-down: unplugging the dock hides the row at the next update, without a reload", (await dockLook("#p-dock")).hidden);
+      await page.evaluate((x) => window.Vitals.update(x), withDock({}));
+      const empty = await dockLook("#p-dock");
+      check(at + "drop-down: a `dock` with no fields shows dashes, not an error", !empty.hidden && empty.pop.join("|") === "No display|–|Own charger|–", JSON.stringify(empty.pop));
+      // on battery (MagSafe pulled while docked, the dock not charging the Mac) reads "On battery", never "Own charger" or "undefined"
+      const onBat = JSON.parse(JSON.stringify(DOCK.today)); onBat.power = { source: "battery", watts: null };
+      await page.evaluate((x) => window.Vitals.update(x), withDock(onBat));
+      const bat = await dockLook("#p-dock");
+      check(at + "drop-down: a dock with the Mac on battery says On battery", bat.pop[2] === "On battery" && bat.pop.join("|").indexOf("undefined") < 0 && bat.amber.length === 0, JSON.stringify(bat.pop));
+      // widest values fit: the Hz part and the key always show whole, a long monitor name gives way with "…"
+      for (const form of ["wide", "big"]) {
+        await page.evaluate((x) => window.Vitals.update(x), withDock(WIDEST_DOCK[form]));
+        const fit = await page.evaluate(() => {
+          const out = [], panel = document.getElementById("p-dock").getBoundingClientRect(), r = document.createRange();
+          document.querySelectorAll("#p-dock .ls > div").forEach((line) => {
+            const k = line.querySelector(".k"), v = line.querySelector(".v"), say = k.textContent + " '" + v.textContent + "'";
+            // element boxes, not the text's range: a name cut with "…" still has all of its text in the range
+            const vb = v.getBoundingClientRect(), kb = k.getBoundingClientRect(), lb = line.getBoundingClientRect();
+            if (vb.right > lb.right + 0.5 || vb.right > panel.right - 8) out.push(say + " reaches the panel's edge");
+            if (vb.left - kb.right < 8) out.push(say + " is " + (vb.left - kb.right).toFixed(1) + " px from its key");
+            v.querySelectorAll(":scope > :not(.n)").forEach((x) => {
+              if (x.scrollWidth > x.clientWidth || x.getBoundingClientRect().right > vb.right + 0.5) out.push(say + ": '" + x.textContent + "' is cut off");
+            });
+          });
+          const n = document.querySelector("#p-dock .v .n");
+          return { out, nameCut: n && n.scrollWidth > n.clientWidth, name: n && n.textContent, height: panel.height, lines: Array.from(document.querySelectorAll("#p-dock .ls .v")).map((e) => e.textContent.replace(/\u00a0/g, " ")) };
+        });
+        check(at + "drop-down " + form + ": the widest values fit, keep 8 px from their keys" + (form === "big" ? " and the long name ends in …" : ""),
+          fit.out.length === 0 && (form === "wide" || fit.nameCut === true), JSON.stringify(fit));
+        if (form === "big") check(at + "drop-down big: the widest lines read as they should", fit.lines.join(" / ") === "Dell UltraSharp U4025QW Curved Thunderbolt Hub Monitor · 120 of 240 Hz / 2.5 Gb/s / Charging Mac, 240 W / 127 devices", fit.lines.join(" / "));
+      }
+      // --- window ---
+      await page.setViewportSize({ width: 1280, height: 880 });
+      await page.goto(url("window.html"));
+      await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+      check(at + "window: no Dock row without a dock", (await dockLook("#dock")).hidden);
+      for (const st of ["today", "busy", "look"]) {
+        await page.evaluate((x) => window.Vitals.update(x), withDock(DOCK[st]));
+        const d = await dockLook("#dock"), wantAmber = WANT_AMBER[st].filter((x) => x.startsWith("win:")).map((x) => x.slice(4)).join("|");
+        check(at + "window " + st + ": the four stats say " + WANT_WIN[st].map((x) => x.split("|")[0]).join(" / "), !d.hidden && d.win.join(" // ") === WANT_WIN[st].join(" // ") && d.link === "Anker · USB-C 10 Gb/s", JSON.stringify([d.win, d.link]));
+        check(at + "window " + st + ": amber only on the number that is under its best (" + (wantAmber || "nowhere") + "), never red, no dots or badges",
+          d.amber.join("|") === wantAmber && d.red === 0 && d.marks === 0, JSON.stringify([d.amber, d.red, d.marks]));
+        const p = await dockProblems(false);
+        check(at + "window " + st + ": nothing is cut off or crowded", p.length === 0, p.join("; "));
+      }
+      // the Dock row sits under Energy, inside the same block, with the charts' own rows in the order they had
+      const order = await page.evaluate(() => Array.from(document.querySelectorAll("#scope > .ch, #scope > .dk")).map((x) => x.id.replace("ch-", "")).join(","));
+      check(at + "window: the Dock row is under Energy, after the six chart rows", order === "cpu,gpu,mem,disk,net,energy,dock", order);
+      await page.evaluate((x) => window.Vitals.update(x), withDock(onBat));
+      const winBat = await dockLook("#dock");
+      check(at + "window: a dock with the Mac on battery says On battery", winBat.win[2] && winBat.win[2].indexOf("On battery") === 0 && winBat.win.join("|").indexOf("undefined") < 0 && winBat.amber.length === 0, JSON.stringify(winBat.win));
+      await page.evaluate((x) => window.Vitals.update(x), withDock(null));
+      check(at + "window: unplugging the dock hides the row at the next update", (await dockLook("#dock")).hidden);
+      // the row on the sample feed itself: ?dock=today / busy / look is the same object as the states above
+      const feeds = {};
+      for (const st of ["none", "today", "busy", "look"]) {
+        await page.goto(url("window.html") + "&dock=" + st);
+        await page.waitForFunction(() => window.Vitals && window.Vitals.last);
+        feeds[st] = await page.evaluate(() => window.VitalsSample.snapshot.dock || null);
+      }
+      check(at + "sample feed: ?dock= gives no dock, and the three states the pages are checked with",
+        feeds.none === null && JSON.stringify(feeds.today) === JSON.stringify(DOCK.today) && JSON.stringify(feeds.busy) === JSON.stringify(DOCK.busy) && JSON.stringify(feeds.look) === JSON.stringify(DOCK.look), JSON.stringify(feeds));
+    }
+    await page.emulateMedia({ colorScheme: null });
+    await page.setViewportSize({ width: 1280, height: 880 });
 
     /* ---------- every page still loads cleanly with the sample feed ---------- */
     for (const p of ["window.html", "popover.html", "help.html"]) {

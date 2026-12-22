@@ -7,6 +7,7 @@ import ServiceManagement
 //   Vitals --render <page> <out.png> [light|dark] [--warm <s>]  page off screen to PNG
 //                                                           (page "menubar": every menu bar icon state)
 //                                                           (--warm: sample live for <s> seconds first)
+//   Vitals ... --fake-dock <none|today|busy|look>           with --dump or --render: a made-up dock in the Dock row (testing only)
 //   Vitals --login-status                                   print the Open at Login status (read only) and exit:
 //                                                           enabled, requiresApproval, notRegistered or notFound
 //   Vitals --selftest                                       check the baseline, busy-clock and sampler rules, exit 1 on a failure
@@ -19,11 +20,12 @@ import ServiceManagement
 /// didn't know fell through and started a second menu bar copy (two icons, 2026-11-05).
 enum Flags {
     static let known: Set<String> = ["--dump", "--bench", "--render", "--warm", "--login-status", "--selftest", "--soak",
-                                     "--status-log", "--status-test"]
+                                     "--status-log", "--status-test", "--fake-dock"]
     /// The options that pick what Vitals does, one at a time. With none, it's the menu bar app.
     static let modes = ["--dump", "--render", "--login-status", "--selftest", "--soak", "--status-log"]
     /// Options that only mean something beside their mode.
     static let companions: [(option: String, mode: String)] = [("--bench", "--dump"), ("--warm", "--render"), ("--status-test", "--status-log")]
+    static let fakeDockUsage = "usage: --fake-dock <\(Dock.fakeStates.joined(separator: "|"))>, with --dump or --render"
     static let renderPages: Set<String> = ["window", "popover", "help", "menubar"]
     static let soakPages: Set<String> = ["window", "popover", "help"]
     static let renderUsage = "usage: Vitals --render <window|popover|help|menubar> <out.png> [light|dark] [--warm <seconds>]"
@@ -52,6 +54,10 @@ enum Flags {
         let given = modes.filter { args.contains($0) }
         if given.count > 1 { return "\(given.joined(separator: " and ")) can't be used together" }
         for c in companions where args.contains(c.option) && !args.contains(c.mode) { return "\(c.option) only goes with \(c.mode)" }
+        if let i = args.firstIndex(of: "--fake-dock") {
+            guard args.contains("--dump") || args.contains("--render") else { return "--fake-dock only goes with --dump or --render" }
+            guard args.count > i + 1, Dock.fakeStates.contains(args[i + 1]) else { return fakeDockUsage }
+        }
         if args.contains("--render") {
             let v = values(after: "--render", in: args)
             guard v.count >= 2, renderPages.contains(page(v[0])) else { return renderUsage }
@@ -82,6 +88,8 @@ if let problem = Flags.problem(in: args) {
     FileHandle.standardError.write(Data("Vitals: \(problem)\n".utf8))
     exit(2)
 }
+// A made-up dock for the Dock row (checked by Flags.problem); every sample in this run then shows it.
+if let i = args.firstIndex(of: "--fake-dock") { Dock.fakeState = args[i + 1] }
 if args.contains("--dump") {
     Dump.run()
 }

@@ -38,6 +38,11 @@ final class Sampler: @unchecked Sendable {
     // Battery and fan only show in the window and popover: read while a page shows, else keep the last reading.
     private var power: Power.Reading?
     private var fanRPM: Any = NSNull()
+    /// The Dock row's numbers (DATA.md `dock`), nil with no dock. Like the battery and the fan they are only read while
+    /// a page shows (and on the first sample); the menu bar alone keeps the last reading. The dock coming and going
+    /// is an event (Dock.swift), so with no page nothing here reads anything.
+    private var dockJSON: [String: Any]?
+    private var dockRead = false
 
     // What is strained or critical, decided once per sample for the menu bar item and the pages alike (`strain`).
     private let judge = StatusIcon.Judge()   // queue only
@@ -119,6 +124,7 @@ final class Sampler: @unchecked Sendable {
         out["totals"] = rows.totals
         // The battery and fan too: the snapshot's were read when a page last showed, maybe hours ago.
         out["energy"] = energySection(fresh: true, impact: num(procs.rows.reduce(0) { $0 + ($1.energy ?? 0) }, 1))
+        if let dock = dockSection(fresh: true) { out["dock"] = dock } else { out.removeValue(forKey: "dock") }
         if wantLong { out["long"] = longHist.json() }
         return out
     }
@@ -143,6 +149,15 @@ final class Sampler: @unchecked Sendable {
             "batteryW": p.pluggedIn == true && tele.load != nil ? num(tele.toBattery ?? 0, 1) : NSNull(),
         ]
     }
+    /// The `dock` object, or nil (the key is then left out of the snapshot). Read when `fresh` and on the first sample.
+    private func dockSection(fresh: Bool) -> [String: Any]? {
+        if fresh || !dockRead {
+            dockRead = true
+            dockJSON = Dock.shared.section(pluggedIn: power?.pluggedIn)
+        }
+        return dockJSON
+    }
+
     /// Quit, or the Mac about to sleep: the "today" baselines and the long charts go to disk now.
     func saveState() {
         queue.sync {
@@ -314,6 +329,7 @@ final class Sampler: @unchecked Sendable {
             "processes": rows.json,
         ]
         if wantLong { out["long"] = longHist.json() }
+        if let dock = dockSection(fresh: wantProcesses) { out["dock"] = dock }
         return out
     }
 

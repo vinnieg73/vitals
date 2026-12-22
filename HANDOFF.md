@@ -1,11 +1,63 @@
 # Vitals — handoff
 
-_Last updated 2026-12-18 UTC (the evening of 2026-12-17 in New York) by Claude (thread "Revamp Vitals with
+_Dock row work (branch `dock-row`, uncommitted, version 1.5) is in the first section below. Older header, last updated 2026-12-18 UTC (the evening of 2026-12-17 in New York) by Claude (thread "Revamp Vitals with
 Fable"): **version 1.4 is merged to `main`, tagged `v1.4` and installed**, on Vinnie's typed words ("Commit, push,
 merge fable-revamp into main, tag v1.4 and install Vitals 1.4."). Nothing is half done. Still owed: Vinnie's look at
 a few things only his real screen shows, and the CPU check in a light menu bar (see "The install of 1.4" and
 "Vinnie still owes a look"). The next version is 1.5 (build 105). The branch `fable-revamp` is still there, here
 and on GitHub, fully merged; deleting it is Vinnie's call._
+
+## The Dock row (branch `dock-row`, version 1.5 / build 105, committed f0c61d9, pushed, INSTALLED 2026-12-22 UTC, the evening of 2026-12-21 in New York)
+Vinnie picked mockup option 1 ("Four plain lines"). A Dock row shows only while the Anker dock (USB 291A:010C) is
+plugged in: under Energy in the drop-down (a panel, "Dock" + "USB-C 10 Gb/s", four lines: Display, Ethernet, Power,
+USB) and in the window (a slim row, four stats). It is also a `dock` object in `--dump` (absent when unplugged; see
+DATA.md). **Vinnie said "i allow it" and I committed (f0c61d9), pushed `dock-row` and installed 1.5.** Not merged to `main`
+and not tagged `v1.5`: that still needs his word. The branch name `dock-row` stays on GitHub until he decides.
+Idle CPU of the installed 1.5 (top, 6 samples 10 s apart, Mac at load 25 to 60 from other jobs): 0.6 to 1.4%, average
+0.83%; the installed 1.4 read 0.6 and 0.8 an hour earlier. Not conclusive on a busy Mac: re-check when the Mac is calm
+(more than +0.1% over ~0.6% is a bug; with no page showing the dock isn't read per sample).
+
+**What it does**
+- `Sources/Vitals/Dock.swift`: plug and unplug come from IOKit notifications on a private queue (no polling, a burst
+  of events is one rescan after 0.4 s). Unplugged: nothing is kept. Plugged: the layout (display, USB devices, link
+  speed, network card name) is read on each change; per sample only the cable state (one `SIOCGIFMEDIA` ioctl, 0.4 ms)
+  and the winning power source are read. The display is re-read only when CoreGraphics says the screens changed.
+- **Read-only, and never the dock's serial port or AnkerDockManager.** It doesn't need AnkerDockManager or its log.
+- The sampler reads it only while a page shows (and at the first sample). `Dock.swift`'s pure parts are unit-tested.
+- Pages: `Vitals.dock(s)` in app.js shapes it for both pages; sample feed `?dock=today|busy|look`; Help has a Dock
+  term list and the "Yours" values (`Not plugged in` when there is none).
+- Hidden test flag `--fake-dock none|today|busy|look` (with `--dump` or `--render` only; exits 2 otherwise). In
+  `Flags.known`, README and the unknown-flag rules.
+
+**State of the checks (Mac, cache build, 2026-12-21 evening)**
+- Build 0 warnings. `--selftest` 249 pass (226 on main, +23). `node scripts/test-pages.js` 210 pass, 0 fail.
+  `node scripts/test-help.js` 82 pass. Unknown flag, `--fake-dock` alone and `--fake-dock nope` all exit 2.
+- `--dump --bench` (3 runs each, Mac at load 16 to 24, other jobs running): without process rows 0.7 to 0.8 ms a
+  tick on 1.4 and 0.8 to 1.2 ms on this build: at worst 0.4 ms more per 2 s tick, about 0.02% of one core, well
+  under the +0.1% limit (that path reuses the cached dock reading and doesn't run the dock read). With process rows
+  29 to 33 ms against 33 to 44 ms (this is where the 0.4 ms dock read runs; the spread between runs is bigger than the
+  difference). The real idle CPU after install is NOT measured yet (a second menu bar copy quits while the
+  installed one runs): check it after installing (Vitals idles ~0.6% of a core; more than +0.1% is a bug).
+- Renders (hidden `--render`, light and dark; the pictures are in the ignored `renders/dock/`):
+  today's REAL state, no fake flag: `real-{popover,window}-{light,dark}.png`. Made-up states:
+  `r-{popover,window}-{today,busy,look}-{light,dark}.png` (`today` there is the fake copy of today's state).
+- Page tests also cover a dock with the Mac on battery ("On battery", both pages; added after review).
+
+**Verified on the real dock vs only on made-up data**
+- Real (also rendered through both pages, light and dark): the dock is found (on Port-USB-C@1), the display on the dock (KG271U N3 2560x1440, 144 of 144 Hz), the
+  Ethernet card (1000 Mb/s full duplex, Realtek, cable in), link 10 Gb/s, Anker, power "own" (MagSafe wins), 0 devices.
+- Fake data only: unplug and replug while running, "No cable", the dock-charging path (never seen on real hardware:
+  `Charging Mac, 90 W` is decided by matching the winning source's port type and number to the dock's port), busy and
+  needs-a-look states, a long monitor name.
+
+**Gotchas**
+- A USB device's parent in the IOService plane is a port node, not the controller; see the CLAUDE.md lessons.
+- Today's real state shows "1 Gb/s" because the cable is in now. It was "No cable" when the note was written.
+- A page class named `.c` is the red class; the window's Dock cells use `.st`. The tests select `.pch` and `#scope .ch`,
+  so don't reuse those names.
+
+**Open decisions (Vinnie's)**: merge `dock-row` into `main` and tag `v1.5` (installed already). Whether the dock
+row should also show a second dock or other docks (not asked; only the Anker is matched).
 
 ## The 1.4 revamp (merged to main as 74169cb, 2026-12-18)
 Vinnie asked for a "Fable revamp": five Opus helpers, one area each, every change read by the lead (Fable) before

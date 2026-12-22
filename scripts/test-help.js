@@ -131,6 +131,22 @@ const BAD = /undefined|NaN|null|Infinity|\[object/;
       }, await page.evaluate(() => window.VitalsSample.snapshot));
       check(at + "swap, disk and heat rows take their own area's color from the feed", JSON.stringify(sev2) === JSON.stringify([["memory", ""], ["memory", ""], ["swap", "sev-crit"], ["disk", "sev-crit"], ["heat", "sev-warn"]]), JSON.stringify(sev2));
 
+      /* the Dock row's words in "What the numbers mean": "Not plugged in" without a dock, the row's own words with one */
+      const dockYours = async (dock) => {
+        const s = JSON.parse(JSON.stringify(await page.evaluate(() => window.VitalsSample.snapshot)));
+        if (dock) s.dock = dock;
+        await page.evaluate((s) => window.Vitals.update(s), s);
+        return page.evaluate(() => ["dockLink", "dockDisplay", "dockEthernet", "dockPower", "dockUsb"].map((k) => document.querySelector('[data-y="' + k + '"]').textContent).join(" / "));
+      };
+      const dk = { vendor: "Anker", linkGbps: 10, display: { name: "KG271U N3", width: 2560, height: 1440, hz: 60, maxHz: 144, onDock: true },
+        ethernet: { linkUp: true, mbps: 1000, fullDuplex: true, maker: "Realtek" }, power: { source: "dock", watts: 90 }, usb: { devices: 3 } };
+      const dockWords = [await dockYours(null), await dockYours(dk), await dockYours({ ...dk, display: null, ethernet: { linkUp: false, mbps: null, fullDuplex: null, maker: "Realtek" }, power: { source: "own", watts: null }, usb: { devices: 1 } })];
+      check(at + "Help's Dock values read \"Not plugged in\", then the row's own words (60 of 144 Hz, 1 Gb/s, Charging Mac, 90 W, 3 devices), then No display / No cable / Own charger / 1 device",
+        dockWords[0] === "Not plugged in / Not plugged in / Not plugged in / Not plugged in / Not plugged in" &&
+        dockWords[1] === "USB-C 10 Gb/s / KG271U N3 · 60 of 144 Hz / 1 Gb/s / Charging Mac, 90 W / 3 devices" &&
+        dockWords[2] === "USB-C 10 Gb/s / No display / No cable / Own charger / 1 device", JSON.stringify(dockWords));
+      await page.evaluate((s) => window.Vitals.update(s), await page.evaluate(() => window.VitalsSample.snapshot));
+
       /* missing fields: "–", never undefined / NaN / null */
       const base = await page.evaluate(() => window.VitalsSample.snapshot);
       const feeds = { "an empty snapshot": {}, "every field null": deepNull(base) };

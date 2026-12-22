@@ -33,6 +33,7 @@ enum SelfTest {
         savedHistory()
         samplingChecks()   // SelfTest+Sampling.swift
         shellChecks()      // SelfTest+Shell.swift
+        dockChecks()       // SelfTest+Dock.swift
         kicks()
         sampler()
         icon()   // last: it makes a real status bar button, and AppKit then naps the timers the checks above wait on
