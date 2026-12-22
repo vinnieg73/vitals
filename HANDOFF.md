@@ -7,12 +7,15 @@ a few things only his real screen shows, and the CPU check in a light menu bar (
 "Vinnie still owes a look"). The next version is 1.5 (build 105). The branch `fable-revamp` is still there, here
 and on GitHub, fully merged; deleting it is Vinnie's call._
 
-## The Dock row (branch `dock-row`, version 1.5 / build 105, UNCOMMITTED, 2026-12-22 UTC, the evening of 2026-12-21 in New York)
+## The Dock row (branch `dock-row`, version 1.5 / build 105, committed f0c61d9, pushed, INSTALLED 2026-12-22 UTC, the evening of 2026-12-21 in New York)
 Vinnie picked mockup option 1 ("Four plain lines"). A Dock row shows only while the Anker dock (USB 291A:010C) is
 plugged in: under Energy in the drop-down (a panel, "Dock" + "USB-C 10 Gb/s", four lines: Display, Ethernet, Power,
 USB) and in the window (a slim row, four stats). It is also a `dock` object in `--dump` (absent when unplugged; see
-DATA.md). **Nothing is committed, pushed or installed; the installed app is still 1.4. Vinnie must type his own
-go-ahead first.** All work was on the cache build, hidden.
+DATA.md). **Vinnie said "i allow it" and I committed (f0c61d9), pushed `dock-row` and installed 1.5.** Not merged to `main`
+and not tagged `v1.5`: that still needs his word. The branch name `dock-row` stays on GitHub until he decides.
+Idle CPU of the installed 1.5 (top, 6 samples 10 s apart, Mac at load 25 to 60 from other jobs): 0.6 to 1.4%, average
+0.83%; the installed 1.4 read 0.6 and 0.8 an hour earlier. Not conclusive on a busy Mac: re-check when the Mac is calm
+(more than +0.1% over ~0.6% is a bug; with no page showing the dock isn't read per sample).
 
 **What it does**
 - `Sources/Vitals/Dock.swift`: plug and unplug come from IOKit notifications on a private queue (no polling, a burst
@@ -53,7 +56,7 @@ go-ahead first.** All work was on the cache build, hidden.
 - A page class named `.c` is the red class; the window's Dock cells use `.st`. The tests select `.pch` and `#scope .ch`,
   so don't reuse those names.
 
-**Open decisions (Vinnie's)**: commit, push and install of 1.5 (typed go-ahead); then tag `v1.5`. Whether the dock
+**Open decisions (Vinnie's)**: merge `dock-row` into `main` and tag `v1.5` (installed already). Whether the dock
 row should also show a second dock or other docks (not asked; only the Anker is matched).
 
 ## The 1.4 revamp (merged to main as 74169cb, 2026-12-18)
