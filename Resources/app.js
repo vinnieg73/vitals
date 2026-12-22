@@ -394,6 +394,36 @@
     return a.length && isNum(a[a.length - 1]) ? a[a.length - 1] : null;
   }
 
+  /* ---------- the Dock row ---------- */
+  // What the Dock row says, from the snapshot's `dock` object (DATA.md); null when there is none (the row stays hidden).
+  // Both pages use this, so the drop-down and the window can't tell different stories. Amber ("low") only where a
+  // number is under what the hardware can do: a display under its top refresh rate, a cable that linked under 1 Gb/s.
+  function speedParts(mbps) {
+    return mbps >= 1000 ? [String(+(mbps / 1000).toFixed(1)), "Gb/s"] : [String(Math.round(mbps)), "Mb/s"];
+  }
+  function dockView(s) {
+    var d = s && s.dock;
+    if (!d || typeof d !== "object") return null;
+    var n = s.network || {}, e = s.energy || {}, disp = d.display, eth = d.ethernet, pw = d.power || {}, usb = d.usb || {};
+    var rate = isNum(d.linkGbps) && d.linkGbps > 0 ? speedParts(d.linkGbps * 1000) : null;
+    var v = { maker: d.vendor || "", rate: rate ? rate.join(" ") : "", link: "USB-C" + (rate ? " " + rate.join(" ") : "") };
+    v.display = disp ? {
+      name: disp.name || "Display", hz: isNum(disp.hz) ? disp.hz : null, top: isNum(disp.maxHz) ? disp.maxHz : null,
+      res: isNum(disp.width) && isNum(disp.height) ? disp.width + "×" + disp.height : ""
+    } : null;
+    if (v.display) v.display.low = v.display.hz != null && v.display.top != null && v.display.hz < v.display.top;
+    v.eth = eth ? {
+      up: !!eth.linkUp, speed: eth.linkUp && isNum(eth.mbps) ? speedParts(eth.mbps) : null,
+      low: !!eth.linkUp && isNum(eth.mbps) && eth.mbps < 1000,
+      duplex: eth.fullDuplex === true ? "Full duplex" : eth.fullDuplex === false ? "Half duplex" : "",
+      maker: eth.maker || "", carrier: n.iface || ""
+    } : null;
+    v.power = { src: pw.source === "dock" || pw.source === "battery" ? pw.source : "own", watts: isNum(pw.watts) ? pw.watts : null,
+      own: isNum(e.adapterWatts) ? e.adapterWatts : null };
+    v.usb = isNum(usb.devices) ? usb.devices : null;
+    return v;
+  }
+
   /* ---------- writing to the page ---------- */
   // An element's HTML, set only when it differs from what this function last put there. Comparing with innerHTML
   // instead never matches once the browser has written it back its own way (style="width:57.0%" reads back as
@@ -407,7 +437,7 @@
     F: F, note: note, flat: flat, items: items, friendly: friendly, memState: memState, memSev: memSev, swapCls: swapCls, strainCls: strainCls, sevCls: sevCls,
     post: post,
     Strip: Strip, liveOf: liveOf, useWatts: useWatts, now: now, current: current, CAP: CAP,
-    GiB: GiB, isNum: isNum,
+    GiB: GiB, isNum: isNum, dock: dockView,
     get last() { return last; },
     onUpdate: function (fn) { listeners.push(fn); if (last) fn(last); },
     update: function (s) {

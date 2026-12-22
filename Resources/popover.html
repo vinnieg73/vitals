@@ -24,6 +24,17 @@ body{background:var(--menu);padding:6px;font-size:13px;overflow:hidden;min-width
 .pch .pr .r2 small{font-size:10.5px;font-weight:500;color:var(--ink-3)}
 .pch .pr .r2 i,.pch .pr .r2 small{line-height:10px}
 .pch .pr .r2 i{font-style:normal;font-size:7.5px;color:var(--ink-3)}
+/* The Dock row: only while the dock is plugged in. A label with the dock's link under it, then four lines (a gray key,
+   a bold value at the right). A long monitor name gives way with "…"; the rate after it never does. */
+.pdock{display:grid;grid-template-columns:92px minmax(0,1fr);column-gap:8px;padding:9px 10px 9px 8px;border-top:1px solid var(--line-2)}
+.pdock .hd b{display:block;font-size:10.5px;line-height:13px;font-weight:600;color:var(--ink-2)}
+.pdock .hd span{display:block;font-size:10.5px;line-height:13px;color:var(--ink-3);margin-top:2px;white-space:nowrap}
+.pdock .ls{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pdock .ls div{display:flex;justify-content:space-between;align-items:baseline;column-gap:10px;font-size:12px;line-height:16px;min-width:0}
+.pdock .k{flex:none;color:var(--ink-3)}
+.pdock .v{display:flex;justify-content:flex-end;min-width:0;font-weight:600;white-space:nowrap}
+.pdock .v .n{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pdock .v .u{flex:none}
 .paxis{position:relative;height:18px;font-size:10px;color:var(--ink-3);margin-right:128px}
 .paxis span{position:absolute;top:3px}
 .paxis span.l{left:8px}
@@ -53,6 +64,7 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
   <div class="pch"><div class="plot"><span class="lab">Disk</span></div><div class="pr" id="r-disk"></div></div>
   <div class="pch"><div class="plot"><span class="lab">Network</span></div><div class="pr" id="r-net"></div></div>
   <div class="pch"><div class="plot"><span class="lab">Energy</span></div><div class="pr" id="r-energy"></div></div>
+  <div class="pdock" id="p-dock" hidden><div class="hd"><b>Dock</b><span id="dock-link"></span></div><div class="ls" id="dock-lines"></div></div>
 </div>
 <div class="paxis"><span class="l">5 min</span><span class="r">now</span></div>
 <div class="sec">Memory by app</div>
@@ -140,6 +152,22 @@ hr{border:0;border-top:1px solid var(--line);margin:5px 10px}
     set("r-energy", "<b>" + (isNum(N.power) ? N.power.toFixed(1) : "–") + "<small>" + (N.watts ? " W for Mac" : " score") + "</small></b>" +
       (isNum(e.fanRPM) ? "<span>Fan " + (e.fanRPM > 0 ? F.int(e.fanRPM) + " rpm" : "off") + "</span>" : "") +
       (e.pluggedIn && isNum(e.batteryW) ? "<span>" + (e.batteryW > 0.5 ? "To battery " + Math.round(e.batteryW) + " W" : e.fullyCharged ? "Battery full" : "Not charging") + "</span>" : ""));
+
+    // The Dock row: there only while the dock is plugged in (s.dock). Stats only; amber where a number is under what the
+    // hardware can do (a display under its top rate, a cable linked under 1 Gb/s).
+    var dk = V.dock(s);
+    $("p-dock").hidden = !dk;
+    if (dk) {
+      var line = function (k, v) { return '<div><span class="k">' + k + '</span><b class="v">' + v + "</b></div>"; };
+      var dd = dk.display, de = dk.eth, dp = dk.power;
+      var dispV = !dd ? "No display" : '<span class="n" dir="auto">' + F.esc(dd.name) + "</span>" +
+        (dd.hz == null ? "" : '<span class="u' + (dd.low ? " w" : "") + '">&nbsp;· ' + (dd.low ? dd.hz + " of " + dd.top : dd.hz) + " Hz</span>");
+      var ethV = !de ? "–" : de.speed ? '<span class="' + (de.low ? "w" : "") + '">' + de.speed.join(" ") + "</span>" : de.up ? "Linked" : "No cable";
+      var powV = dp.src === "dock" ? "Charging Mac" + (dp.watts != null ? ", " + dp.watts + " W" : "") : dp.src === "battery" ? "On battery" : "Own charger";
+      var usbV = dk.usb == null ? "–" : dk.usb + (dk.usb === 1 ? " device" : " devices");
+      V.text($("dock-link"), dk.link);
+      set("dock-lines", line("Display", dispV) + line("Ethernet", ethV) + line("Power", powV) + line("USB", usbV));
+    }
 
     var tot5 = m.totalBytes || h.memBytes || 1;
     set("top5", top5(s).map(function (t) {

@@ -204,6 +204,7 @@ ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;
     <div><dt>Disk</dt><dd>▲ read and ▼ write speed right now. Under them: how much space is free. It turns amber or red when the menu bar shows DISK LOW or DISK FULL.</dd></div>
     <div><dt>Network</dt><dd>▲ in (downloads) and ▼ out (uploads), right now.</dd></div>
     <div><dt>Energy</dt><dd><b>W for Mac</b>: the power your whole Mac is using now. Under it: the fan speed ("off" when it is still), and while plugged in, the power going into the battery ("To battery 54 W", "Battery full" or "Not charging"). A Mac with no battery shows an energy <b>score</b> instead of watts.</dd></div>
+    <div><dt>Dock</dt><dd>Only while the Anker dock is plugged in: the monitor on it and how fast it refreshes, the network cable (<b>Ethernet</b>), where the Mac's charging power comes from, and how many devices are plugged into the dock. A number that is under what the hardware can do is amber. <a href="#n-dock" data-to="n-dock">What each one means</a>.</dd></div>
     <div><dt>Memory by app</dt><dd>The five things using the most memory. The bar is each one's share of all your RAM. The Claude app shows as two: its sandbox (a small virtual machine that runs its tools) and the app itself. Gray words after a name say who started it. Colored dots are Claude Code sessions, one dot each (<a href="#procs" data-to="procs">colors</a>).</dd></div>
     <div><dt>At the bottom</dt><dd>Open Vitals (⌘O), Help (⌘?) and Quit Vitals (⌘Q).</dd></div>
   </dl>
@@ -219,6 +220,7 @@ ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;
     <div><dt>Top right</dt><dd>Pick <b>5 min</b>, <b>1 hour</b> or <b>12 hours</b>. The longer charts have one point a minute. Gaps are times the Mac was asleep or Vitals was not running.</dd></div>
     <div><dt>Hover</dt><dd>Move the pointer over the charts to read every row at that moment. Under the charts you see how long ago it was, like "−1:30" (a minute and a half ago).</dd></div>
     <div><dt>Under the names</dt><dd>CPU shows its P and E cores, with a small bar for how busy each core is. Memory shows your total RAM, Disk the disk's name, Network the connection (like Wi-Fi), and Energy the power source ("On 96 W charger", "On power" or "On battery").</dd></div>
+    <div><dt>Dock</dt><dd>A row under Energy, only while the dock is plugged in: the same four things as the drop-down, with a line of detail under each.</dd></div>
     <div><dt>Beside a chart</dt><dd>The small numbers at its left are its scale: what the top line and the bottom line stand for.</dd></div>
     <div><dt>At the bottom</dt><dd>How long the Mac has been on since it last started, and how often Vitals reads (every 2 s).</dd></div>
   </dl>
@@ -308,6 +310,15 @@ ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;
     <div class="term"><div class="tt">Health, Cycles</div><div class="td">Health is how much the battery holds now, compared with when it was new. A cycle is one full battery's worth of use.<div class="tn">Yours: <b data-y="health"></b></div></div></div>
     <div class="term" data-sev="heat"><div class="tt">Thermal</div><div class="td">How hot macOS says the Mac is: Nominal (fine), Fair (warm), Serious (hot, shows MAC HOT in amber) or Critical (very hot, MAC HOT in red).<div class="tn">Yours: <b data-y="thermal"></b></div></div></div>
     <div class="term"><div class="tt">Fan</div><div class="td">How fast the fan spins, in turns a minute (rpm). "Off" means it is still. Left out on Macs where it can't be read.<div class="tn">Yours: <b data-y="fan"></b></div></div></div>
+  </div>
+
+  <h3 id="n-dock">Dock</h3>
+  <div class="terms">
+    <div class="term"><div class="tt">Dock link</div><div class="td">The speed of the cable between the Mac and the dock, under the word Dock in the drop-down ("USB-C 10 Gb/s"). There is nothing to do about it; it shows the dock is connected at full speed.<div class="tn">Yours: <b data-y="dockLink"></b></div></div></div>
+    <div class="term"><div class="tt">Display</div><div class="td">The monitor on the dock, and how many times a second it redraws the picture, in hertz (Hz). When it runs under the fastest rate that monitor offers at its size ("60 of 144 Hz") the rate is amber: look in System Settings, Displays, or at the cable.<div class="tn">Yours: <b data-y="dockDisplay"></b></div></div></div>
+    <div class="term"><div class="tt">Ethernet</div><div class="td">The dock's network port. "No cable" means nothing is plugged into it, so the Mac uses Wi-Fi or another connection. With a cable it shows the speed the two ends agreed on ("1 Gb/s" is gigabit). Under 1 Gb/s is amber: an old cable or a slow switch.<div class="tn">Yours: <b data-y="dockEthernet"></b></div></div></div>
+    <div class="term"><div class="tt">Power</div><div class="td">Where the Mac's charging power comes from. "Own charger" means the Mac's own charger (MagSafe or another port), not the dock. "Charging Mac, 90 W" means the dock is charging it, with the most it can give.<div class="tn">Yours: <b data-y="dockPower"></b></div></div></div>
+    <div class="term"><div class="tt">USB</div><div class="td">How many devices are plugged into the dock's ports. The dock's own parts (its hubs, its network chip) are not counted, and neither is anything on the Mac's other ports.<div class="tn">Yours: <b data-y="dockUsb"></b></div></div></div>
   </div>
   </section>
 
@@ -499,8 +510,23 @@ ol.steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;
     },
     health: function (s, c, h, m, e) { return isNum(e.batteryPct) || isNum(e.healthPct) ? parts([["%s health", n(e.healthPct, 0, "%")], ["%s cycles", int(e.cycles)]], ", ") : null; },
     thermal: function (s, c, h, m, e) { return { nominal: "Nominal", fair: "Fair", serious: "Serious", critical: "Critical" }[e.thermal] || null; },
-    fan: function (s, c, h, m, e) { return isNum(e.fanRPM) ? (e.fanRPM > 0 ? F.int(e.fanRPM) + " rpm" : "Off") : null; }
+    fan: function (s, c, h, m, e) { return isNum(e.fanRPM) ? (e.fanRPM > 0 ? F.int(e.fanRPM) + " rpm" : "Off") : null; },
+    // the Dock row's words, as the pages say them; "Not plugged in" while there is a snapshot but no dock (nothing at all: "–")
+    dockLink: dockYours(function (d) { return d.link; }),
+    dockDisplay: dockYours(function (d) {
+      var x = d.display;
+      return !x ? "No display" : F.esc(x.name) + (x.hz == null ? "" : " · " + (x.low ? x.hz + " of " + x.top : x.hz) + " Hz");
+    }),
+    dockEthernet: dockYours(function (d) { var x = d.eth; return !x ? null : x.speed ? x.speed.join(" ") : x.up ? "Linked" : "No cable"; }),
+    dockPower: dockYours(function (d) {
+      var p = d.power;
+      return p.src === "dock" ? "Charging Mac" + (p.watts != null ? ", " + p.watts + " W" : "") : p.src === "battery" ? "On battery" : "Own charger";
+    }),
+    dockUsb: dockYours(function (d) { return d.usb == null ? null : d.usb + (d.usb === 1 ? " device" : " devices"); })
   };
+  function dockYours(pick) {
+    return function (s) { if (!s.time) return null; var d = V.dock(s); return d ? pick(d) : "Not plugged in"; };
+  }
   var slots = [].slice.call(document.querySelectorAll("[data-y]"));
   slots.forEach(function (b) { if (!Y[b.dataset.y]) console.error("help: no value for data-y=" + b.dataset.y); });
 

@@ -40,6 +40,7 @@ its place. Each row is a 5-minute chart and a column of numbers:
 | Disk | "read" / "write" speeds; "47.5 GB free", amber / red with the disk's `strain` (the same verdict as DISK LOW / FULL) |
 | Network | "in" / "out" speeds |
 | Energy | "W for Mac": the whole Mac's power draw, from the battery's own meter; fan rpm ("off"; left out on Macs with no readable fan); while plugged in "To battery 54 W" ("Battery full" or "Not charging" at 0). The charger's output is the two added together. No battery %. Macs without a battery show the energy impact score instead: no unit, 100 ≈ one CPU core fully busy, the same score as the process list's Energy column |
+| Dock | Only while the Anker dock is plugged in (the row appears and goes by itself when it is plugged in or out, no restart). A panel under Energy: the label "Dock" with the link to the Mac under it ("USB-C 10 Gb/s"), then four lines: **Display** ("KG271U N3 · 144 Hz"; "· 60 of 144 Hz" with the rate amber when it is under the top rate at that size; a long name gives way with "…"), **Ethernet** ("No cable", or "1 Gb/s", amber under 1 Gb/s), **Power** ("Own charger", or "Charging Mac, 90 W" only when the dock's own port wins as the power source), **USB** ("3 devices": what is plugged into the dock, not its own chips). Stats only, amber only where a number is under what the hardware can do |
 
 Under the rows, **Memory by app**: the top five by memory. A loose process says in gray who started it
 ("Claude Code · folder", or an app); `node` / `python3` / `ruby` / `bun` / `deno` are named after their script. Each
@@ -47,6 +48,7 @@ Claude Code session's dot is its own model, read from that session's own transcr
 Haiku teal, Fable pink; gray when not known). Then Open Vitals (⌘O), Help (⌘?), Quit Vitals (⌘Q).
 
 ### Window (⌃⌥⌘V from anywhere, or Open Vitals)
+- **Dock row** (only while the dock is plugged in), under Energy: the label with "Anker · USB-C 10 Gb/s", then four stats, each a small gray key, a value and a small gray line: Display ("144" Hz, "KG271U N3 · 2560×1440"; "60" amber with "Hz of 144"), Ethernet ("No cable", "Wi-Fi is carrying traffic"; or "1" Gb/s, "Full duplex · Realtek"), Power ("Own charger", "68 W, not through the dock"; or "Charging Mac", "90 W in") and USB ("0" devices, "Dock link 10 Gb/s").
 - The same six chart rows in the same order, with every number (the window's Energy shows "To battery" in place of
   "Time left" while plugged in).
 - **5 min / 1 hour / 12 hours**: the longer ranges have a point a minute, with gaps where the Mac slept or Vitals
@@ -113,6 +115,7 @@ Vitals.app/Contents/MacOS/Vitals --selftest                                     
 Vitals.app/Contents/MacOS/Vitals --render window renders/window-dark.png dark   # page to PNG, off screen (window, popover, help, menubar)
 Vitals.app/Contents/MacOS/Vitals --render window out.png light --warm 40        # ...after 40 s of live samples
 Vitals.app/Contents/MacOS/Vitals --soak 6 window                                # live page off screen, memory every 30 s (--soak alone: 6 min, window)
+Vitals.app/Contents/MacOS/Vitals --dump --fake-dock busy                        # a made-up dock (none | today | busy | look) in the dump; also with --render. Testing only
 Vitals.app/Contents/MacOS/Vitals --login-status                                 # Open at Login's state: enabled, requiresApproval, notRegistered or notFound
 Vitals.app/Contents/MacOS/Vitals --status-log [--status-test]                   # a real menu bar copy, logging its width (quit the installed one first, or it exits 1)
 ```
@@ -120,7 +123,7 @@ Vitals.app/Contents/MacOS/Vitals --status-log [--status-test]                   
 A wrong or missing argument prints what is wrong and exits 2 (`Flags.problem` in main.swift): an option Vitals
 doesn't know (a typo, or one from a newer build), `--bench` / `--warm` / `--status-test` without their mode, two
 modes at once, a page that doesn't exist, a look other than light or dark. None of them can start a second copy
-in the menu bar or a render that can't work. A new option must be added to `Flags.known` (and to `Flags.modes` or
+in the menu bar or a render that can't work. `--fake-dock <none|today|busy|look>` goes with `--dump` or `--render` and fakes the Dock row (Dock.swift); it needs one of the four states. A new option must be added to `Flags.known` (and to `Flags.modes` or
 `Flags.companions`).
 
 The pages can be checked without the app, in headless Chromium with fake snapshots (needs Node and Playwright):
@@ -147,6 +150,10 @@ What the fit checks guard, and what to add when a number changes:
 - **Both pages, work per tick**: a 2 s update that changes nothing adds no elements (`Vitals.html` / `Vitals.text`
   in app.js write only what differs from what they last wrote; the window's table touches only changed cells). No
   page throws when a field, a block or a chart series is missing. `sample.js` must carry exactly DATA.md's fields.
+- **Dock row**: the drop-down's four lines and the window's four stats at their widest (a 56-character monitor name,
+  "120 of 240 Hz", "2.5 Gb/s", "Charging Mac, 240 W", 127 devices; `WIDEST_DOCK`, also in `heavy()`): all of a value
+  shows, a long monitor name gives way with "…", nothing touches its key or the next stat. The row is there only with a
+  `dock` in the snapshot and goes at the next update without one; amber only on the Hz or the speed under its best.
 - **Both pages**: the order of the rows (CPU, GPU, Memory, Disk, Network, Energy), that each row has its own chart and
   numbers, and that strained memory colors the Memory row and no other (the window also at every range's hover).
 - **Help**: a new section needs a sidebar link (`data-to`) in the same order; a new "Yours" value needs a
@@ -154,18 +161,18 @@ What the fit checks guard, and what to add when a number changes:
   other pages may link to it (`openHelp(section:)`, `data-section`, `help.html#id`).
 
 In a browser, the pages render `sample.js`: `?still` stops it ticking, `?gaps` / `?fresh` show gaps and a fresh
-start, `?disk=warn` / `?disk=crit` a nearly full disk, `?theme=light|dark` forces a look, and
+start, `?disk=warn` / `?disk=crit` a nearly full disk, `?dock=today|busy|look` the Dock row (no dock without it), `?theme=light|dark` forces a look, and
 `window.html?range=1h|12h` opens the window on that range (the app never sets it).
 
 ## Layout
 
 - `Sources/Vitals/`: the Swift app.
-  - Sampling: `System`, `Devices`, `Fan`, `Processes` (process rows, grouping, Claude Code sessions and their
+  - Sampling: `System`, `Devices`, `Dock` (the Anker dock: plug and unplug events, its display, cable, power and USB devices; read-only), `Fan`, `Processes` (process rows, grouping, Claude Code sessions and their
     models), `Sampler`, `LongHistory` (the 1-hour / 12-hour charts and history.json).
   - The menu bar item, drop-down and windows: `AppDelegate`, `StatusIcon` (the picture and `Judge`), `Web` (pages
     and their message bridge), `Hotkey` (⌃⌥⌘V).
   - Command-line modes: `main` (options), `Dump`, `Render`, `MenuBarPreview`, `Soak`, `SelfTest` (plus
-    `SelfTest+Sampling`, `+Shell`, `+Icon`, one per area).
+    `SelfTest+Sampling`, `+Shell`, `+Icon`, `+Dock`, one per area).
 - `Resources/`: the pages (`window.html`, `popover.html`, `help.html`; shared `app.css` and `app.js`), `sample.js`
   (the fake feed a browser gets) and the two menu bar pictures Help shows.
 - `scripts/`: `build.sh`, `test-pages.js`, `test-help.js`, `icon-preview.sh [out-folder]` (renders both app icon looks

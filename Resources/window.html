@@ -65,6 +65,21 @@ body{display:flex;flex-direction:column;overflow:hidden;min-width:1040px}
 .axis span.under{visibility:hidden}
 .axis .htime{display:none;top:4px;font-weight:600;color:var(--ink);background:var(--page);padding:0 4px}
 
+/* The Dock row, under Energy: only while the dock is plugged in. Same left column as the chart rows, then four stats
+   (a small gray key, a 20 px value, a small gray line). It sits above the hairline (z-index) and takes the scope's
+   bottom corners. */
+.dk{display:grid;grid-template-columns:140px minmax(0,1fr);height:66px;border-top:1px solid var(--line-2);position:relative;z-index:1;background:var(--scope);border-radius:0 0 9px 9px}
+.dk .nm{padding:11px 0 0 14px;min-width:0}
+.dk .nm b{display:block;font-size:12.5px;font-weight:600;letter-spacing:-.005em}
+.dk .nm span{display:block;font-size:11px;line-height:13px;color:var(--ink-3);margin-top:2px;overflow-wrap:anywhere}
+.dk .cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:22px;align-items:start;padding:10px 18px 0 14px;min-width:0}
+.dk .st{min-width:0}
+.dk .st .k{display:block;font-size:11px;line-height:13px;color:var(--ink-3)}
+.dk .st .v{display:flex;align-items:baseline;gap:4px;margin-top:2px;height:24px;font-size:20px;line-height:24px;font-weight:600;letter-spacing:-.03em;white-space:nowrap;min-width:0}
+.dk .st .v b{font-weight:600;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dk .st .v small{flex:none;font-size:12px;font-weight:500;color:var(--ink-3);letter-spacing:0}
+.dk .st .s{display:block;font-size:11px;line-height:13px;color:var(--ink-3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 /* ---- processes ---- */
 .procs{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:2px}
 .ph{display:flex;align-items:center;gap:8px;padding:4px 22px 5px 28px;height:32px;flex:none}
@@ -134,6 +149,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
   <div class="ch" id="ch-disk"><div class="nm"><b>Disk</b><span id="sub-disk"></span></div><div class="plot"></div><div class="ro"></div></div>
   <div class="ch" id="ch-net"><div class="nm"><b>Network</b><span id="sub-net"></span></div><div class="plot"></div><div class="ro"></div></div>
   <div class="ch" id="ch-energy"><div class="nm"><b>Energy</b><span id="sub-energy"></span></div><div class="plot"></div><div class="ro"></div></div>
+  <div class="dk" id="dock" hidden><div class="nm"><b>Dock</b><span id="sub-dock"></span></div><div class="cols" id="dock-cols"></div></div>
   <div class="hair" id="hair"></div>
 </div>
 <div class="axis" id="axis"></div>
@@ -362,6 +378,32 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px
         e.pluggedIn && isNum(e.batteryW) ? ["To battery", u(Math.round(e.batteryW), "W")] : hasBatt && ["Time left", isNum(e.minutesLeft) ? F.hm(e.minutesLeft).replace(" min", " m") : "–"], ["Thermal", thermal]]) +
       kv([hasBatt && ["Health", u(F.pct(e.healthPct), "%")], hasBatt && ["Cycles", F.int(e.cycles)],
         isNum(e.fanRPM) && ["Fan", e.fanRPM > 0 ? u(F.int(e.fanRPM), "rpm") : "Off"]]));
+    renderDock(s);
+  }
+  // The Dock row (s.dock, only while the dock is plugged in): Display, Ethernet, Power, USB. Each is a key, a big value
+  // and a line under it. Amber only where a number is under what the hardware can do. A long monitor name gives way
+  // with "…" in its line; the values are short by construction (checked at their widest in scripts/test-pages.js).
+  function renderDock(s) {
+    var dk = V.dock(s), row = $("dock");
+    row.hidden = !dk;
+    if (!dk) return;
+    // the maker's first word ("Plugable Technologies" is "Plugable"), so the line is a short one: it wraps rather than cut off
+    V.text($("sub-dock"), [dk.maker.split(" ")[0], dk.link].filter(Boolean).join(" · "));
+    function cell(key, value, sub) { return '<div class="st"><span class="k">' + key + '</span><div class="v">' + value + '</div><span class="s">' + sub + "</span></div>"; }
+    function big(b, small, cls) { return '<b' + (cls ? ' class="' + cls + '"' : "") + ">" + b + "</b>" + (small ? "<small>" + small + "</small>" : ""); }
+    var dd = dk.display, de = dk.eth, dp = dk.power, e = s.energy || {};
+    var disp = !dd ? cell("Display", big("No display"), "") :
+      cell("Display", dd.hz == null ? big("–") : dd.low ? big(dd.hz, "", "w") + "<small>Hz of " + dd.top + "</small>" : big(dd.hz) + "<small>Hz</small>",
+        F.esc([dd.name, dd.res].filter(Boolean).join(" · ")));
+    var eth = !de ? cell("Ethernet", big("–"), "") :
+      de.speed ? cell("Ethernet", big(de.speed[0], "", de.low ? "w" : "") + "<small>" + de.speed[1] + "</small>", F.esc([de.duplex, de.maker].filter(Boolean).join(" · "))) :
+      de.up ? cell("Ethernet", big("Linked"), F.esc([de.duplex, de.maker].filter(Boolean).join(" · "))) :
+      cell("Ethernet", big("No cable"), de.carrier ? F.esc(de.carrier) + " is carrying traffic" : "");
+    var pow = dp.src === "dock" ? cell("Power", big("Charging Mac"), dp.watts != null ? dp.watts + " W in" : "") :
+      dp.src === "battery" ? cell("Power", big("On battery"), "") :
+      cell("Power", big("Own charger"), dp.own != null ? dp.own + " W, not through the dock" : "Not through the dock");
+    var usb = dk.usb == null ? cell("USB", big("–"), "") : cell("USB", big(dk.usb) + "<small>" + (dk.usb === 1 ? "device" : "devices") + "</small>", dk.rate ? "Dock link " + dk.rate : "");
+    V.html($("dock-cols"), disp + eth + pow + usb);
   }
   // one small bar per core, P cores, a gap, E cores. The bars are made once and only their heights change after.
   var coreKey = "";
